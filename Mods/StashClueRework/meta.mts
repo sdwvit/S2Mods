@@ -19,9 +19,9 @@ Once you finish any recurring quest from base vendors, apart from monetary rewar
 [hr][/hr]
 bPatches: SpawnActorPrototypes/WorldMap_WP/*.cfg, CluePrototypes.cfg,
 `,
-  changenote: "Fixed mutant loot turn-ins not giving stash clues.",
+  changenote: "Mutant loot turn-ins now give stash clues at one more vendor.",
   // On every world load: starts the mod's quest (hooks start its _Roll node by SID, which does nothing while
-  // the quest is stopped); its _Start node then kicks the Malachite poll loop after a delay. Starting the
+  // the quest is stopped); its _Start node then kicks each vendor's poll loop after a delay. Starting the
   // loop node directly from here did nothing on load (2026-11-19), likely too early for BodyParts_Malahit.
   gameStartCommand: "XStartQuestBySID StashClueRework",
   structTransformers: [

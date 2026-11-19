@@ -3,7 +3,7 @@ import type { QuestNodePrototype } from "s2cfgtojson";
 import { getLaunchers } from "../../src/struct-utils.mts";
 
 /**
- * Viktoria's mutant-loot hand-in at Malachite (BodyParts_Malahit).
+ * Vendor mutant-loot hand-ins: Viktoria at Malachite (BodyParts_Malahit) and Gonta (SQ94_P).
  *
  * Since the 2026-09-11 game update a node a mod adds is never launched by a SetDialog phrase
  * output (`Name = <phrase SID>`); plain launchers (`Name =` empty) still work. Nothing vanilla in
@@ -12,8 +12,12 @@ import { getLaunchers } from "../../src/struct-utils.mts";
  * SetGlobalVariable_MutantLootQuest* checks it. Same wiring as MutantLootReputation, with its own
  * flag and DialogActions slot [1] (MutantLootReputation uses [0]); named keys are ignored there.
  */
-const Q = "BodyParts_Malahit";
-const FLAG = "StashClueReworkMalahitDone";
+interface Vendor {
+  quest: string;
+  flag: string;
+  dialogFile: string;
+  replyLines: string[];
+}
 
 export const MALAHIT_DONE_PHRASES = [
   "EQ197_QD_Orders_Done_73061",
@@ -53,6 +57,42 @@ const MALAHIT_REPLY_LINES = [
   "EQ197_QD_Orders_Done2_73166_4",
 ];
 
+/** Gonta's hand-in replies (SQ94_QD_Gonta_Orders). Vanilla GiveItem [0] / Reward [1], MutantLootReputation [2]. */
+const GONTA_REPLY_LINES = [
+  "SQ94_QD_Gonta_Orders_Done_80815",
+  "SQ94_QD_Gonta_Orders_Done_80815_1",
+  "SQ94_QD_Gonta_Orders_Done_80815_2",
+  "SQ94_QD_Gonta_Orders_Done_80815_3",
+  "SQ94_QD_Gonta_Orders_Done_80815_4",
+  "SQ94_QD_Gonta_Orders_DoneSecond_80817",
+  "SQ94_QD_Gonta_Orders_DoneSecond_80817_1",
+  "SQ94_QD_Gonta_Orders_DoneSecond_80817_2",
+  "SQ94_QD_Gonta_Orders_DoneSecond_80817_3",
+  "SQ94_QD_Gonta_Orders_DoneSecond_80817_4",
+  "SQ94_QD_Gonta_Orders_DoneThird_80819",
+  "SQ94_QD_Gonta_Orders_DoneThird_80819_1",
+  "SQ94_QD_Gonta_Orders_DoneThird_80819_2",
+  "SQ94_QD_Gonta_Orders_DoneThird_80819_3",
+];
+
+export const VENDORS: Vendor[] = [
+  {
+    quest: "BodyParts_Malahit",
+    flag: "StashClueReworkMalahitDone",
+    dialogFile: "/DialogPrototypes/EQ197_QD_Orders.cfg",
+    replyLines: MALAHIT_REPLY_LINES,
+  },
+  {
+    quest: "SQ94_P",
+    flag: "StashClueReworkGontaDone",
+    dialogFile: "/DialogPrototypes/SQ94_QD_Gonta_Orders.cfg",
+    replyLines: GONTA_REPLY_LINES,
+  },
+];
+
+/** SID of a vendor's load-kick node; the mod quest's _Start starts it by console command. */
+export const kickSID = (quest: string) => `${quest}_StashClueRework_Kick`;
+
 function root<T>(sid: string, fields: Record<string, unknown>) {
   const node = new Struct({ SID: sid, ...fields }) as T & Struct;
   node.__internal__.isRoot = true;
@@ -64,17 +104,18 @@ let flagAdded = false;
 export function transformGlobalVariablePrototypes(struct: Struct) {
   if (flagAdded || struct.__internal__.rawName !== "[0]") return;
   flagAdded = true;
-  return root<Struct>(FLAG, { Type: "EGlobalVariableType::Int", DefaultValue: 0 });
+  return VENDORS.map((v) => root<Struct>(v.flag, { Type: "EGlobalVariableType::Int", DefaultValue: 0 }));
 }
 transformGlobalVariablePrototypes.files = ["/GlobalVariablePrototypes.cfg"];
 
 export function transformMalahitDialog(struct: Struct & { SID?: string }) {
-  if (!MALAHIT_REPLY_LINES.includes(struct.SID)) return;
+  const vendor = VENDORS.find((v) => v.replyLines.includes(struct.SID));
+  if (!vendor) return;
   const fork = struct.fork();
   const action = () =>
     new Struct({
       DialogAction: "EDialogAction::SetGlobalVariable",
-      GlobalVariablePrototypeSID: FLAG,
+      GlobalVariablePrototypeSID: vendor.flag,
       ChangeValueMode: "EChangeValueMode::Set",
       VariableValue: 1,
     });
@@ -92,10 +133,14 @@ export function transformMalahitDialog(struct: Struct & { SID?: string }) {
   }
   return fork;
 }
-transformMalahitDialog.files = ["/DialogPrototypes/EQ197_QD_Orders.cfg"];
+transformMalahitDialog.files = VENDORS.map((v) => v.dialogFile);
 
 /** Condition -> console hook that starts the clue roll -> clear the flag. */
 export function getMalahitHandInNodes(questStartSID: string) {
+  return VENDORS.flatMap((v) => getHandInNodes(v, questStartSID));
+}
+
+function getHandInNodes({ quest: Q, flag: FLAG }: Vendor, questStartSID: string) {
   const ifDone = root<QuestNodePrototype>(`${Q}_StashClueRework_IfDone`, {
     QuestSID: Q,
     NodeType: "EQuestNodeType::Condition",
@@ -130,7 +175,7 @@ export function getMalahitHandInNodes(questStartSID: string) {
     StartDelay: 3,
   });
   // Started by the mod quest's _Start node (via meta.gameStartCommand -> XStartQuestBySID) on every world load.
-  const kick = root<QuestNodePrototype>(`${Q}_StashClueRework_Kick`, {
+  const kick = root<QuestNodePrototype>(kickSID(Q), {
     QuestSID: Q,
     NodeType: "EQuestNodeType::Technical",
     Repeatable: true,

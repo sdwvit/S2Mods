@@ -8,7 +8,7 @@ import { waitFor } from "../../src/wait-for.mts";
 import { allStashes, finalizeStashes, transformSpawnActorPrototypes } from "./transformSpawnActorPrototypes.mts";
 import { precision } from "../../src/precision.mts";
 import { getLaunchers } from "../../src/struct-utils.mts";
-import { getMalahitHandInNodes } from "./transformMalahitHandIn.mts";
+import { getMalahitHandInNodes, kickSID, VENDORS } from "./transformMalahitHandIn.mts";
 
 let oncePerTransformer = false;
 
@@ -65,17 +65,21 @@ export async function injectMassiveRNGQuestNodes(finishedTransformers: Set<strin
   const questStart = getQuestStart();
   const questEnd = getQuestEnd();
   extraStructs.push(questStart);
-  extraStructs.push(
-    new Struct({
-      __internal__: { isRoot: true, rawName: `${RandomStashQuestName}_KickMalahitLoop` },
-      SID: `${RandomStashQuestName}_KickMalahitLoop`,
-      QuestSID: RandomStashQuestName,
-      NodeType: "EQuestNodeType::ConsoleCommand",
-      Repeatable: true,
-      ConsoleCommand: "XStartQuestNodeBySID BodyParts_Malahit_StashClueRework_Kick",
-      Launchers: getLaunchers([{ SID: QuestStartSID }]),
-    }) as QuestNodePrototypeConsoleCommand,
-  );
+  // One console kick per vendor loop (Malahit keeps its old SID).
+  for (const v of VENDORS) {
+    const sid = v.quest === "BodyParts_Malahit" ? `${RandomStashQuestName}_KickMalahitLoop` : `${RandomStashQuestName}_Kick_${v.quest}`;
+    extraStructs.push(
+      new Struct({
+        __internal__: { isRoot: true, rawName: sid },
+        SID: sid,
+        QuestSID: RandomStashQuestName,
+        NodeType: "EQuestNodeType::ConsoleCommand",
+        Repeatable: true,
+        ConsoleCommand: `XStartQuestNodeBySID ${kickSID(v.quest)}`,
+        Launchers: getLaunchers([{ SID: QuestStartSID }]),
+      }) as QuestNodePrototypeConsoleCommand,
+    );
+  }
   // No End node: it fired after the first clue and stopped the quest, so every later hook's
   // XStartQuestNodeBySID _Roll did nothing until the next world load.
   void questEnd;
