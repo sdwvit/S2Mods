@@ -11,6 +11,6 @@ Requires the Cost of Hope DLC. Use it together with NPC Attachments, which cover
 [h1][/h1]
 Same rarity as NPC Attachments: 1-attachment weapons are 10x rarer than base, each extra attachment is 10x rarer than the previous.
 `,
-  changenote: "New name and logo.",
+  changenote: "Fixed the mod shipping without its DLC loot changes, so DLC NPCs now actually carry attachments.",
   structTransformers: [transformItemGeneratorPrototypes] as MetaType<Struct>["structTransformers"],
 };
