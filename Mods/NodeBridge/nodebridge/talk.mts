@@ -31,7 +31,8 @@ export async function talkTo(bridge: Bridge, zone: Zone, uid: number) {
   const build = await getBuildId(bridge);
   const L = LAYOUTS[build];
   if (!L) return { ok: false, reason: `no talk layout for game build ${build}` };
-  if (!(uid > 0 && uid < 0x400)) return { ok: false, reason: "uid must be 1..1023 (the handler only resolves the first pool chunk)" };
+  // The handler walks the pool's chunk list itself (exe+0x320b18d: next chunk, index -= 0x400), so any uid works.
+  if (!(uid > 0 && uid < 0x7ffffff)) return { ok: false, reason: "uid must be a positive A-Life uid" };
   if (!bridge.game.callNative) return { ok: false, reason: "DLL lacks game.callNative (needs v0.2.33+, game restart)" };
 
   const base = await getExeBase(bridge);

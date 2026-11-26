@@ -81,14 +81,27 @@ export function getCfgFileProcessor<T extends Struct>(transformer: StructTransfo
       );
 
       if (!(await exists(cfgEnclosingFolder))) await mkdir(cfgEnclosingFolder, { recursive: true });
-      const resultingFilename = path.join(
-        cfgEnclosingFolder,
-        pathToSave.base === "CoreVariables.cfg"
-          ? `${pathToSave.name}.cfg_patch_${modName}`
-          : `${pathToSave.name}_patch_${modName}.cfg`,
-      );
-      const written = transformer.inheritDuplicates ? inheritDuplicateStructs(processedStructs) : processedStructs;
-      await writeFile(resultingFilename, written.map((s) => s.toString()).join("\n\n"));
+      const zIndexPrefix = transformer.zIndex === undefined ? "" : `zIndex${transformer.zIndex}_`;
+      const fileName = (suffix: string) =>
+        path.join(
+          cfgEnclosingFolder,
+          pathToSave.base === "CoreVariables.cfg"
+            ? `${pathToSave.name}.cfg_patch_${zIndexPrefix}${suffix}`
+            : `${pathToSave.name}_patch_${zIndexPrefix}${suffix}.cfg`,
+        );
+      const write = async (file: string, structs: Struct[]) => {
+        const written = transformer.inheritDuplicates ? inheritDuplicateStructs(structs) : structs;
+        await writeFile(file, written.map((s) => s.toString()).join("\n\n"));
+      };
+      const newFile = fileName(`New_${modName}`);
+      if (transformer.splitNewStructs) {
+        const patches = processedStructs.filter((s) => s.__internal__.bpatch);
+        const added = processedStructs.filter((s) => !s.__internal__.bpatch);
+        if (patches.length) await write(fileName(modName), patches);
+        else await fs.promises.rm(fileName(modName), { force: true });
+        if (added.length) await write(newFile, added);
+        else await fs.promises.rm(newFile, { force: true });
+      } else await write(fileName(modName), processedStructs);
     }
     return processedStructs;
   };

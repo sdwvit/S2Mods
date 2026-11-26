@@ -71,8 +71,8 @@ dotEnv.config({ path: path.join(import.meta.dirname, "..", ".env") });
  *    $SDK/Stalker2/Mods/<Mod>/Content/GameLite/GameData/** -> Stalker2/Content/GameLite/GameData/**.
  *    Only GameData: Config/Custom/ModCook{New,Override}Content/DefaultGame.ini strips every
  *    DirectoriesToAlwaysStageAsUFS entry except GameLite/GameData for OverrideContent, and
- *    strips GameLite/GameData too for NewContent. DLCGameData cfgs are deliberately not packed
- *    by the SDK cook, so this does not pack them either.
+ *    strips GameLite/GameData too for NewContent. The SDK cook does not pack DLCGameData cfgs,
+ *    but this does (looseCfgEntries): DLC-only mods have nothing else.
  *  - dest for OverrideContent remaps Stalker2/Mods/<Mod>/Content/X -> Stalker2/Content/X;
  *    for NewContent dest is simply the path relative to COOKED.
  *  - .uasset/.umap are primary packages -> PakListIoStore.txt, and so are their bulk-data
@@ -229,11 +229,7 @@ export function planVariant(variant: string, modName: string): VariantPlan | nul
 
   // OverrideContent's loose cfgs come first, exactly as the staging manifest orders them.
   if (isOverride) {
-    const gameDataDir = path.join(sdkModFolder, "Content", "GameLite", "GameData");
-    for (const src of walkFilesBeforeDirs(gameDataDir)) {
-      const rest = path.relative(path.join(sdkModFolder, "Content"), src);
-      push({ src, dest: path.posix.join("Stalker2", "Content", rest.split(path.sep).join("/")) });
-    }
+    for (const entry of looseCfgEntries(sdkModFolder)) push(entry);
   } else {
     push({
       src: path.join(sdkModFolder, `${modName}.uplugin`),
@@ -292,6 +288,20 @@ export function planVariant(variant: string, modName: string): VariantPlan | nul
 }
 
 /**
+ * The mod's loose cfgs, GameData first, then DLCGameData. The SDK cook never stages
+ * DLCGameData, but a `dlc = true` mod (NPCAttachmentsDLC1) keeps all its patches there, and
+ * leaving them out shipped that mod with no patches at all.
+ */
+function looseCfgEntries(sdkModFolder: string): RepackEntry[] {
+  return ["GameData", "DLCGameData"].flatMap((dir) =>
+    walkFilesBeforeDirs(path.join(sdkModFolder, "Content", "GameLite", dir)).map((src) => {
+      const rest = path.relative(path.join(sdkModFolder, "Content"), src);
+      return { src, dest: path.posix.join("Stalker2", "Content", rest.split(path.sep).join("/")) };
+    }),
+  );
+}
+
+/**
  * Plan the one variant a cfg-only mod ships, without needing a cooked tree at all.
  *
  * A cfg-only mod has nothing the cooker can cook - `.cfg` files never reach it - so the ~22 min
@@ -309,11 +319,7 @@ export function planCfgOnlyVariant(variant: string, modName: string): VariantPla
   if (variant !== "OverrideContent") return null;
 
   const sdkModFolder = path.join(sdkModsFolder, modName);
-  const gameDataDir = path.join(sdkModFolder, "Content", "GameLite", "GameData");
-  const looseEntries: RepackEntry[] = walkFilesBeforeDirs(gameDataDir).map((src) => {
-    const rest = path.relative(path.join(sdkModFolder, "Content"), src);
-    return { src, dest: path.posix.join("Stalker2", "Content", rest.split(path.sep).join("/")) };
-  });
+  const looseEntries = looseCfgEntries(sdkModFolder);
   if (looseEntries.length === 0) return null;
 
   return {

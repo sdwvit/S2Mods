@@ -1,3 +1,4 @@
+import { cacheHit, cacheMiss } from "./cache/cache-stats.mts";
 import type { StructTransformer } from "./meta-type.mts";
 import { logger } from "./logger.mts";
 import { getCfgFiles, getDlcCfgFiles } from "./get-cfg-files.mts";
@@ -10,11 +11,13 @@ export async function getFilesForTransformer<T>(transformer: StructTransformer<T
   }
   const cacheKey = getL2CacheKey(transformer);
   if (L2Cache[cacheKey]?.length) {
+    cacheHit("L2");
     return L2Cache[cacheKey];
   }
   L2CacheState.needsUpdate = true;
   logger.log(`Getting files for transformer ${transformer.name}...`);
   const suffixes = transformer.files;
+  cacheMiss("L2");
   L2Cache[cacheKey] = (
     await Promise.all(
       // `dlc` is exclusive: a DLC-only transformer never touches base GameData, so the mod it

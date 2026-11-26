@@ -33,6 +33,12 @@ export type StructTransformer<T> = ((
    * A `refkey=X` in the file that also holds `X {bpatch}` inherits only the bpatch block.
    */
   splitNewStructs?: boolean;
+  /**
+   * Load-order slot: the patch file becomes `<Prototypes>_patch_zIndex<n>_<Mod>.cfg`, so it sorts
+   * after unprefixed patches. Compat mods that bpatch structs another mod creates in its own patch
+   * file (LairWars' tiered generators) need it, or they may apply before those structs exist.
+   */
+  zIndex?: number;
   files: string[];
   extraStructs?: Struct[]; // optional place for transformer to populate, so that other transformers can await for this information
 };

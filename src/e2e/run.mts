@@ -1,4 +1,4 @@
-/** Usage: node src/e2e/run.mts <spec files...> */
+/** Usage: node src/e2e/run.mts <spec files...>. E2E_GREP=<regex> runs only tests whose "suite > test" name matches. */
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { suites, fixtures, SkipError } from "./runner.mts";
@@ -9,6 +9,9 @@ if (!files.length) {
   process.exit(2);
 }
 for (const f of files) await import(pathToFileURL(path.resolve(f)).href);
+
+const grep = process.env.E2E_GREP ? new RegExp(process.env.E2E_GREP) : null;
+for (const s of suites) s.tests = s.tests.filter((tc) => !grep || grep.test(`${s.name} > ${tc.name}`));
 
 let pass = 0, fail = 0, skip = 0;
 const secs = (t: number) => `${((Date.now() - t) / 1000).toFixed(1)}s`;

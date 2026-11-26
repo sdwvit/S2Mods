@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { chromium, type Page } from "playwright";
 import "../ensure-env.mts";
-import { modFolder, modName, projectRoot } from "../base-paths.mts";
+import { modFolder, modName } from "../base-paths.mts";
 import { modMeta } from "../mod-meta-paths.mts";
 import { logger } from "../logger.mts";
 import { getModifiedFilesLink } from "../get-modified-files.mts";
@@ -19,8 +19,11 @@ import { NEXUS_GAME_DOMAIN, api, getStoredIds, publishToNexus, storeIds } from "
  *   publish      presses Publish on an existing draft
  *   description  rewrites name, short and full description of an existing page from meta.mts
  *
- * Runs Chrome headed with its own profile in .nexusmods-browser/: log in there once, the
- * session is kept for later runs. NEXUS_NO_SAVE=1 fills the forms without saving.
+ * Drives your own running, logged-in Chrome over CDP: turn on chrome://inspect/#remote-debugging
+ * once ("Allow remote debugging for this browser instance") and accept Chrome's prompt when the
+ * script connects. The work happens in a new window parked off-screen, closed at the end.
+ * NEXUS_CHROME_DIR overrides the Chrome user data dir (default ~/.config/google-chrome).
+ * NEXUS_NO_SAVE=1 fills the forms without saving.
  * NEXUS_RENAME=1 makes description also reset the page name. NEXUS_CATEGORY picks the page category (default: NEXUSMODS_CATEGORY_ID from .env, or Gameplay).
  */
 
@@ -28,7 +31,7 @@ const meta = await modMeta;
 const GAME_URL = `https://www.nexusmods.com/games/${NEXUS_GAME_DOMAIN}`;
 /** Public mod pages live without the `/games/` segment, which 404s there; the editor pages need it. */
 const PAGE_URL = `https://www.nexusmods.com/${NEXUS_GAME_DOMAIN}`;
-const PROFILE_DIR = path.join(projectRoot, ".nexusmods-browser");
+const CHROME_DIR = process.env.NEXUS_CHROME_DIR || path.join(os.homedir(), ".config", "google-chrome");
 const noSave = !!process.env.NEXUS_NO_SAVE;
 const author = meta.originalAuthor || process.env.STEAM_USER || "sdwvit";
 
@@ -75,7 +78,7 @@ async function ensureLoggedIn(page: Page) {
   await page.goto(GAME_URL);
   const profileMenu = page.locator("#profile-menu");
   if (await profileMenu.waitFor({ state: "attached", timeout: 15_000 }).then(() => true, () => false)) return;
-  logger.log("Log in to Nexus Mods in the opened Chrome window; waiting up to 10 minutes…");
+  logger.log("Nexus Mods shows you logged out in your Chrome: log in there; waiting up to 10 minutes…");
   await profileMenu.waitFor({ state: "attached", timeout: 10 * 60_000 });
 }
 
@@ -203,35 +206,36 @@ const ids = getStoredIds();
 if (mode === "create" && ids?.fileId) throw new Error(`${modName} already has a Nexus page: mods/${ids.gameScopedId}`);
 if (mode !== "create" && !ids) throw new Error(`${modName} has no Nexus page yet: run create first.`);
 
-const context = await chromium.launchPersistentContext(PROFILE_DIR, {
-  channel: "chrome",
-  // Headless never gets past Cloudflare's challenge, even on a logged-in profile.
-  headless: false,
-  // A narrow window gets the mobile layout, which has no Publish/Save buttons in the header.
-  viewport: { width: 1600, height: 1000 },
-  // Cloudflare's challenge never passes for an automation-flagged browser: drop Playwright's
-  // --enable-automation and navigator.webdriver, and send the UA of a plain Chrome.
-  ignoreDefaultArgs: ["--enable-automation"],
-  // Headed but off-screen (positioned after launch), and never throttled in the background.
-  args: [
-    "--disable-blink-features=AutomationControlled",
-    "--disable-backgrounding-occluded-windows",
-    "--disable-renderer-backgrounding",
-    "--disable-background-timer-throttling",
-  ],
-  userAgent:
-    process.env.NEXUS_USER_AGENT ||
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
-});
-const page = context.pages()[0] ?? (await context.newPage());
-// Out of sight: a minimized window stops rendering and the Publish click times out, so park it off-screen.
+/** The user's own Chrome, logged in to Nexus; its DevToolsActivePort exists while remote debugging is on. */
+async function connectToUserChrome() {
+  const portFile = path.join(CHROME_DIR, "DevToolsActivePort");
+  if (!fs.existsSync(portFile)) {
+    throw new Error(
+      `${portFile} not found: start Chrome and turn on chrome://inspect/#remote-debugging ("Allow remote debugging for this browser instance").`,
+    );
+  }
+  const [port, wsPath] = fs.readFileSync(portFile, "utf8").trim().split("\n");
+  logger.log("Connecting to your Chrome; accept its remote debugging prompt if it asks.");
+  return chromium.connectOverCDP(`ws://127.0.0.1:${port}${wsPath}`);
+}
+
+const browser = await connectToUserChrome();
+const context = browser.contexts()[0];
+// A window of its own, parked off-screen: a minimized window stops rendering and clicks time out,
+// and a narrow one gets the mobile layout, which has no Publish/Save buttons in the header.
+const marker = `about:blank#nexus-page-${process.pid}`;
+const browserCdp = await browser.newBrowserCDPSession();
+const [page] = await Promise.all([
+  context.waitForEvent("page", { predicate: (p) => p.url() === marker }),
+  browserCdp.send("Target.createTarget", { url: marker, newWindow: true, background: true }),
+]);
 const cdp = await context.newCDPSession(page);
 const { windowId } = await cdp.send("Browser.getWindowForTarget");
 await cdp.send("Browser.setWindowBounds", { windowId, bounds: { left: -4000, top: 0, width: 1600, height: 1000 } });
 // Leaving an edited form asks "leave site?"; the form was saved (or deliberately not) by then.
 page.on("dialog", (dialog) => dialog.accept());
 // The Hotjar survey popup sits over the form's buttons.
-await context.route(/hotjar/, (route) => route.abort());
+await page.route(/hotjar/, (route) => route.abort());
 try {
   await ensureLoggedIn(page);
   if (mode === "publish") {
@@ -260,5 +264,7 @@ try {
   logger.log(`Failed on ${page.url()}, screenshot: ${shot}`);
   throw error;
 } finally {
-  await context.close().catch(() => {});
+  // Only our window: the rest of the user's Chrome stays open. close() on a CDP-connected browser disconnects.
+  await page.close().catch(() => {});
+  await browser.close().catch(() => {});
 }

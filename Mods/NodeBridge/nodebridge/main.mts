@@ -22,6 +22,7 @@ import {
 import { Zone } from "./zone.mts";
 import { Menu } from "./menu.mts";
 import { currentDialog, talkTo } from "./talk.mts";
+import { Quests } from "./quest.mts";
 
 const COMMAND_PORT = 47811;
 
@@ -54,10 +55,15 @@ const ENDPOINTS = [
   { path: "/menu/select", usage: "GET /menu/select?action=LoadLastSaveAction&press=1", doc: "move the highlight onto that option with Up/Down, checking each step; press=1 then presses Enter on it" },
   { path: "/menu/key", usage: "GET /menu/key?k=Enter|Escape|F|Up|F13|num5|ctrl|vk:0x41...&hold=60&real=1&n=1&gap=400", doc: "press any key (n times, gap ms apart) via the game window's message queue (works unfocused: menus, dialogs, popups); real=1 uses SendInput (needs the game focused); vk:<code> for any virtual-key code" },
   { path: "/menu/click", usage: "GET /menu/click?name=<widget>|x=&y=&b=left|right|middle|x1|x2&hold=60", doc: "click a visible widget's centre, window-client x/y, or (no target) press where the cursor/crosshair is; any mouse button; real input via SendInput on DLL v0.2.33+" },
+  { path: "/sid", usage: "GET /sid?name=<SID> | /sid?index=<n>", doc: "SID string table: is this SID interned (declared by any loaded cfg, vanilla or mod), and its index; or index -> SID" },
+  { path: "/dialog/select", usage: "GET /dialog/select?reply=EQ197_QD_Orders_Later|14&press=1", doc: "move the dialog highlight onto a reply (SID prefix or index), checking every step; press=1 then presses Enter" },
   { path: "/menu/focus", usage: "GET /menu/focus", doc: "focus the game window with one real click near the bottom centre (not in play); needed before real=1 keys" },
   { path: "/menu/wheel", usage: "GET /menu/wheel?x=&y=&n=1", doc: "mouse wheel notches at window-client x/y (n>0 up)" },
   { path: "/dialog", usage: "GET /dialog", doc: "active dialog: current phrase SID and the NPC's spawn-actor SID (DialogManager+0x350)" },
   { path: "/npc/talk", usage: "GET /npc/talk?uid=<n>", doc: "start the NPC's conversation as if the player pressed Use (native interact handler); NPC must be loaded" },
+  { path: "/quest/node", usage: "GET /quest/node?sid=<QuestNodeSID>", doc: "quest-node prototype loaded?, owning quest SID, and (quest running) active/excluded with the node runtime pointer" },
+  { path: "/quest", usage: "GET /quest?sid=<QuestSID>", doc: "is the quest running (ScenarioManager), its active node SIDs (live runtimes) and excluded nodes" },
+  { path: "/quests", usage: "GET /quests?q=<substr>&limit=1000", doc: "running quest SIDs (ScenarioManager), filtered by substring" },
   { path: "/npcs", usage: "GET /npcs?sid=<substr>&faction=<substr>&alive=1&limit=100", doc: "scan the unit pool with filters" },
   {
     path: "/relation",
@@ -70,12 +76,6 @@ const ENDPOINTS = [
     usage: "GET /relation/set?a=player&b=uid:896&value=-1000&both=1",
     doc: "write the relation value straight into the record(s) (-99999..99999); bypasses the game's change hooks",
   },
-  {
-    path: "/relation/factions",
-    usage: "GET /relation/factions?a=Bandits&b=Player&value=-1000",
-    doc: "console XSetRelationBetweenFactions a b value",
-  },
-  { path: "/relation/radius", usage: "GET /relation/radius?r=500&value=-500", doc: "console XSetRelationsInRadius (player vs NPCs within r cm)" },
 ];
 
 let menuInstance: Menu | null = null;
@@ -157,7 +157,20 @@ function startCommandServer(bridge: Bridge): void {
         const alive = q("alive") == null ? undefined : flag("alive");
         return reply(200, await (await getZone(bridge)).npcs({ sid: q("sid") ?? undefined, faction: q("faction") ?? undefined, alive, limit: Number(q("limit") ?? 100) }));
       }
-      if (url.pathname === "/menu") return reply(200, await menu(bridge).state());
+      if (url.pathname === "/menu") {
+        // Slim response (user, 2026-11-19): no widget path/class/name/visibility, no reply y/addr/tint, and `selected`
+        // only (highlighted is the same). Items without anything actionable left are dropped.
+        const st: any = await menu(bridge).state();
+        if (flag("debug")) return reply(200, st); // raw: widget names, addresses, reply tints (diagnosis only)
+        const DROP_ITEM = new Set(["path", "class", "name", "visibility", "addr"]);
+        st.items = st.items
+          .map((i: any) => Object.fromEntries(Object.entries(i).filter(([k]) => !DROP_ITEM.has(k))))
+          .filter((i: any) => Object.keys(i).length);
+        if (st.dialogReplies) {
+          st.dialogReplies = st.dialogReplies.map(({ y, addr, tint, highlighted, name, ...r }: any) => r);
+        }
+        return reply(200, st);
+      }
       if (url.pathname === "/menu/options") return reply(200, await menu(bridge).options());
       if (url.pathname === "/menu/select") {
         if (!q("action")) return reply(400, { error: "action required" });
@@ -200,12 +213,31 @@ function startCommandServer(bridge: Bridge): void {
         return reply(200, { focused: true, screen: st.screen, click: r });
       }
       if (url.pathname === "/menu/wheel") return reply(200, await menu(bridge).wheel(Number(q("x")), Number(q("y")), Number(q("n") ?? 1)));
+      if (url.pathname === "/sid") {
+        const z = await getZone(bridge);
+        if (q("index") != null) return reply(200, { index: Number(q("index")), sid: await z.sid(Number(q("index"))) });
+        if (!q("name")) return reply(400, { error: "name or index required" });
+        const t0 = Date.now();
+        const idx = await z.findSid(q("name")!);
+        return reply(200, { name: q("name"), loaded: idx != null, index: idx, ms: Date.now() - t0 });
+      }
+      if (url.pathname === "/dialog/select") {
+        const target = q("reply") ?? q("sid");
+        if (!target) return reply(400, { error: "reply (SID prefix or index) required" });
+        return reply(200, await menu(bridge).selectReply(target, flag("press")));
+      }
       if (url.pathname === "/dialog") return reply(200, await currentDialog(bridge, await getZone(bridge)));
       if (url.pathname === "/npc/talk") {
         if (q("uid") == null) return reply(400, { error: "uid required" });
         const r = await talkTo(bridge, await getZone(bridge), Number(q("uid")));
         bridge.log(`[http] npc talk ${q("uid")}: ${JSON.stringify(r)}`);
         return reply(r.ok ? 200 : 409, r);
+      }
+      if (url.pathname === "/quest/node" || url.pathname === "/quest" || url.pathname === "/quests") {
+        const qs = new Quests(bridge, await getZone(bridge));
+        if (url.pathname === "/quests") return reply(200, await qs.running(q("q") ?? undefined, Number(q("limit") ?? 1000)));
+        if (!q("sid")) return reply(400, { error: "sid required (SID or SID index)" });
+        return reply(200, url.pathname === "/quest" ? await qs.quest(q("sid")!) : await qs.node(q("sid")!));
       }
       if (url.pathname === "/gv") {
         const z = await getZone(bridge);
@@ -228,17 +260,6 @@ function startCommandServer(bridge: Bridge): void {
         const r = await (await getZone(bridge)).setRelation(q("a")!, q("b")!, Number(q("value")), q("both") !== "0");
         bridge.log(`[http] relation ${q("a")} ${q("b")} = ${q("value")}: ${JSON.stringify(r.written)}`);
         return reply(200, r);
-      }
-      if (url.pathname === "/relation/factions" || url.pathname === "/relation/radius") {
-        const v = Number(q("value"));
-        if (!Number.isInteger(v)) return reply(400, { error: "integer value required" });
-        const cmd =
-          url.pathname === "/relation/radius"
-            ? `XSetRelationsInRadius ${Number(q("r") ?? 500)} ${v}`
-            : `XSetRelationBetweenFactions ${(q("a") ?? "").replace(/\s/g, "")} ${(q("b") ?? "").replace(/\s/g, "")} ${v}`;
-        await runConsoleCommand(bridge, cmd);
-        bridge.log(`[http] ran: ${cmd}`);
-        return reply(200, { ok: true, ran: cmd });
       }
       return reply(404, { error: "unknown path", endpoints: ENDPOINTS });
     } catch (e) {

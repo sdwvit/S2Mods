@@ -208,7 +208,8 @@ export class Menu {
       items: MenuItem[];
       loading: null | { done: boolean; waitingForKey: boolean };
       needsRealInput?: boolean;
-      dialogReplies?: Array<{ index: number; sid: string | null; name: string; addr: string; y: number; highlighted: boolean; tint: number[] | null }>;
+      idle?: { text: string | null; compiling: boolean; skipHint: string | null };
+      dialogReplies?: Array<{ style: string | null; hoverStyle: string | null; index: number; sid: string | null; name: string; addr: string; y: number; highlighted: boolean; tint: number[] | null }>;
     } = { screen: "game", popup: null, initScreen: null, menuViews: [], gameViews: [], items: [], loading: null };
     const view = s.PopupManager ? await this.prop(s.PopupManager, "PopupView") : 0;
     const popup = view ? await this.prop(view, "ActivePopupWidget") : 0;
@@ -219,12 +220,14 @@ export class Menu {
     if (popup && (await this.shown(view)) && (await this.shown(popup)) && (await this.painted(popup))) {
       res.popup = await this.className(popup);
     }
+    let idleView = 0; // W_IdleScreenView_C: an init screen on a fresh launch, then a menu view after the mod popup
     const init = s.WC_InitScreensViewController_C ? await this.prop(s.WC_InitScreensViewController_C, "InitScreensView") : 0;
     if (init && ![1, 2].includes(await this.u8(init + UWIDGET_VISIBILITY))) {
       const box = await this.prop(init, "PresenterSizeBox");
       const slot = box ? (await this.array(box, "Slots"))[0] : 0;
       const cur = slot ? await this.prop(slot, "Content") : 0;
       res.initScreen = cur ? await this.className(cur) : "";
+      if (res.initScreen === "W_IdleScreenView_C") idleView = cur;
     }
     for (const v of s.UIMainMenuManager ? await this.array(s.UIMainMenuManager, "OpenViews") : []) {
       if (v) res.menuViews.push(await this.className(v));
@@ -242,6 +245,27 @@ export class Menu {
     const top = popup && res.popup ? popup : res.initScreen != null ? init : 0;
     const topViews = top ? [top] : res.menuViews.length ? (await this.array(s.UIMainMenuManager, "OpenViews")).slice(-1) : (await this.array(s.UIManagerEx, "OpenViews")).slice(-1);
     for (const v of topViews) await this.walk(v, "", res.items);
+    // Idle/shader screen: the progress bar shows while shaders compile, Text_Initializing while the game starts up,
+    // SkipShadersHint (IA_Jump) only when a skip is offered. 2026-11-19: real Space/F did nothing on the first idle
+    // screen of a launch, then worked after the mod popup; report what is on screen so callers can wait for the hint.
+    if (!idleView && topViews.length && (await this.className(topViews[0])) === "W_IdleScreenView_C") idleView = topViews[0];
+    if (idleView) {
+      // Every text sits in TextSwitcher (a WidgetSwitcher; all children report Visible): the active child is the one shown,
+      // e.g. Text_PressAnyKey once input is accepted. ShadersCompilationBox shows while shaders compile.
+      const v = idleView;
+      const sw = await this.prop(v, "TextSwitcher");
+      const idx = sw ? await this.u32(sw + ((await this.off(sw, "ActiveWidgetIndex")) ?? 0)) : -1;
+      const slots = sw ? await this.array(sw, "Slots") : [];
+      const child = slots[idx] ? await this.prop(slots[idx], "Content") : 0;
+      const box = await this.prop(v, "ShadersCompilationBox");
+      const hintW = await this.prop(v, "SkipShadersHint");
+      const hint = hintW && (await this.shown(hintW)) ? res.items.find((i) => i.name === "SkipShadersHint") ?? { action: "shown" } : null;
+      res.idle = {
+        text: child ? await getObjectName(this.bridge, child) : null,
+        compiling: box ? await this.shown(box) : false,
+        skipHint: hint ? ((hint as any).action ?? "shown") : null,
+      } as any;
+    }
     const dialogue = s.UIManagerEx ? (await Promise.all((await this.array(s.UIManagerEx, "OpenViews")).map(async (v) => ((await this.className(v)) === "W_DialogueView_C" ? v : 0)))).find(Boolean) : 0;
     if (dialogue) res.dialogReplies = await this.replies(dialogue);
     return res;
@@ -256,10 +280,21 @@ export class Menu {
    * only in the newest LOADING_SCAN_WINDOW object slots, where a freshly created widget sits.
    */
   private loadingWidget = 0;
+  private loadingScannedTo = 0; // GUObjectArray count at the last loading-widget miss
+  private async objectCount() {
+    return this.u32((await getBuildAddrs(this.bridge)).guObjectArray + 0x24);
+  }
   private async loadingScreen(mayBeLoading: boolean): Promise<{ done: boolean; waitingForKey: boolean } | null> {
     let w = this.loadingWidget;
     if (w && (await this.className(w)) !== "W_LoadingScreen_C") w = this.loadingWidget = 0;
-    if (!w && mayBeLoading) w = this.loadingWidget = await this.findNewest("W_LoadingScreen_C", LOADING_SCAN_WINDOW);
+    if (!w && mayBeLoading) {
+      // Only slots created since the last miss: a miss used to rescan 20000 slots on every /menu call between screens
+      // (8 s timeouts at the mod popup/main menu, 2026-11-19).
+      const top = await this.objectCount();
+      const window = Math.min(LOADING_SCAN_WINDOW, Math.max(0, top - this.loadingScannedTo));
+      w = this.loadingWidget = window ? await this.findNewest("W_LoadingScreen_C", window) : 0;
+      if (!w) this.loadingScannedTo = top;
+    }
     if (!w) return null;
     if ([1, 2].includes(await this.u8(w + UWIDGET_VISIBILITY))) return null;
     const vis = async (prop: string) => {
@@ -279,7 +314,7 @@ export class Menu {
    * test reported the wrong row after a Down press.
    */
   private async replies(view: number) {
-    const out: Array<{ index: number; sid: string | null; name: string; addr: string; y: number; highlighted: boolean; tint: number[] | null }> = [];
+    const out: Array<{ style: string | null; hoverStyle: string | null; index: number; sid: string | null; name: string; addr: string; y: number; highlighted: boolean; tint: number[] | null }> = [];
     const folders = await this.prop(view, "AnswerContainer");
     for (const fs of folders ? await this.array(folders, "Slots") : []) {
       const folder = fs ? await this.prop(fs, "Content") : 0;
@@ -302,7 +337,15 @@ export class Menu {
           }
         }
         const highlighted = false;
+        // Reply style (NormalStyleId / HoverStyleId FNames on W_DialogueAnswer_Itr2_C): the game picks the look per reply
+        // kind (main, secondary, bribe, DLC, ...). Reported raw until each kind is matched to the screen.
+        const nso = await this.off(w, "NormalStyleId");
+        const hso = await this.off(w, "HoverStyleId");
+        const style = nso != null ? await decodeFName(this.bridge, await this.u32(w + nso), await this.u32(w + nso + 4)) : null;
+        const hoverStyle = hso != null ? await decodeFName(this.bridge, await this.u32(w + hso), await this.u32(w + hso + 4)) : null;
         out.push({
+          style,
+          hoverStyle,
           index: out.length,
           sid: idx ? await this.sid(idx) : null,
           name: await getObjectName(this.bridge, w),
@@ -320,6 +363,17 @@ export class Menu {
     const order = lum.map((l, i) => [l, i] as const).filter(([l]) => !isNaN(l)).sort((a, b) => a[0] - b[0]);
     if (order.length === 1) out[order[0][1]].highlighted = order[0][0] < 0.3;
     else if (order.length > 1 && order[0][0] < order[1][0] * 0.5) out[order[0][1]].highlighted = true;
+    else {
+      // No dark reply: a hand-in reply (Done_73060) keeps a white tint [1,1,1,1] whether highlighted or not, and when
+      // the highlight is on it nothing else is dark (2026-11-19). Then the one reply whose tint differs from all others
+      // is the highlighted one.
+      const key = (t: number[] | null) => (t ? t.slice(0, 3).join(",") : "");
+      const counts = new Map<string, number>();
+      for (const o of out) counts.set(key(o.tint), (counts.get(key(o.tint)) ?? 0) + 1);
+      const odd = out.filter((o) => o.tint && counts.get(key(o.tint)) === 1);
+      if (odd.length === 1 && out.length > 1) odd[0].highlighted = true;
+    }
+    for (const o of out) (o as any).selected = o.highlighted; // same as highlighted: the reply Enter would pick
     return out;
   }
 
@@ -440,6 +494,60 @@ export class Menu {
       await new Promise((r) => setTimeout(r, 300));
     }
     throw new Error(`highlight did not reach ${action} after ${steps.length} presses`);
+  }
+
+  /**
+   * Move the dialog highlight onto the reply whose SID starts with `target` (or index, for a number) with Up/Down,
+   * re-reading the highlight after every press (posted keys get dropped: 14 blind Downs moved 12 rows, 2026-11-19).
+   * With `press`, presses Enter only once the highlight is confirmed on it.
+   */
+  async selectReply(target: string, press = false) {
+    const steps: string[] = [];
+    const deadline = Date.now() + 20000;
+    const read = async () => (await this.state()).dialogReplies ?? [];
+    // The highlight redraws with a delay (Gonta FirstMeet 2026-11-19: none read after 300 ms, set after ~1 s):
+    // after each key, re-read until the highlighted row changes or ~1.5 s pass.
+    const settle = async (before: number) => {
+      let reps = await read();
+      for (let t = 0; t < 3 && reps.findIndex((r) => r.highlighted) === before; t++) {
+        await new Promise((r) => setTimeout(r, 250));
+        reps = await read();
+      }
+      return reps;
+    };
+    // White-tinted replies (hand-in Done, Gonta's Experienced* 2026-11-19) never darken when highlighted, so the
+    // highlight can be unreadable. Track the position `pos` by dead reckoning: leaving a readable row is verified
+    // (its highlight goes away; a dropped key leaves it on), steps between unreadable rows are not. The list does not
+    // wrap, so an extra press toward the first/last row is harmless insurance.
+    let reps = await read();
+    let pos = -1;
+    let blind = 0;
+    for (;;) {
+      if (!reps.length) throw new Error("no dialog replies on screen");
+      const want = /^\d+$/.test(target) ? Number(target) : reps.findIndex((r) => r.sid?.startsWith(target));
+      if (want < 0 || want >= reps.length) throw new Error(`no visible reply ${target}; have ${reps.map((r) => r.sid).join(", ")}`);
+      const cur = reps.findIndex((r) => r.highlighted);
+      if (cur >= 0) pos = cur;
+      if (pos === want) {
+        if (cur < 0 && (want === 0 || want === reps.length - 1)) {
+          const k = want === 0 ? "Up" : "Down";
+          await this.key(k);
+          steps.push(k);
+          await new Promise((r) => setTimeout(r, 300));
+        }
+        if (press) await this.key("Enter");
+        return { selected: reps[want].sid, index: want, pressed: press, steps, verified: cur === want };
+      }
+      if (Date.now() > deadline) throw new Error(`timed out after ${steps.length} presses`);
+      if (pos < 0 && ++blind > reps.length) throw new Error(`no reply reads as highlighted after ${reps.length} Down presses`);
+      const k = pos < 0 || pos < want ? "Down" : "Up"; // with no known position, Down until a readable row lights up
+      await this.key(k);
+      steps.push(k);
+      reps = await settle(cur);
+      const now = reps.findIndex((r) => r.highlighted);
+      if (now < 0 && pos >= 0 && (cur < 0 || cur !== now)) pos += k === "Down" ? 1 : -1;
+      pos = Math.max(-1, Math.min(pos, reps.length - 1));
+    }
   }
 
   /** Hold a key for `ms` (hold-to-confirm hints). */

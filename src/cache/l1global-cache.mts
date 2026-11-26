@@ -1,5 +1,6 @@
 import { Struct } from "s2cfgtojson";
 import fs from "node:fs";
+import { cacheHit, cacheMiss } from "./cache-stats.mts";
 import { logger } from "../logger.mts";
 import { readWithUnzip, writeWithZip } from "../publish/zip.mts";
 import path from "node:path";
@@ -24,10 +25,12 @@ export const L1GlobalCache: Record<string, Struct[]> = fs.existsSync(L1GlobalCac
 export async function getOrUpdateFromL1GlobalCache<T extends Struct>(filePath: string) {
   const key = getL1GlobalKey(filePath);
   if (L1GlobalCache[key]) {
+    cacheHit("L1Global");
     return L1GlobalCache[key] as T[];
   }
 
   L1GlobalCacheState.needsUpdate = true;
+  cacheMiss("L1Global");
   const rawContent = await readFile(filePath, "utf8");
   L1GlobalCache[key] = Struct.fromString(rawContent);
   return L1GlobalCache[key] as T[];

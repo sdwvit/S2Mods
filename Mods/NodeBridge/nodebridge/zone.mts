@@ -233,6 +233,47 @@ export class Zone {
     return s;
   }
 
+  /**
+   * Reverse lookup: SID string -> index in the SID string table (positive, then negative). Every prototype SID from
+   * the loaded cfgs (vanilla and mod patches) is interned here, so a miss means no loaded cfg declares it. Compares
+   * the FString length first and reads only same-length strings. Hits cached for the run.
+   */
+  private sidByName = new Map<string, number>();
+  private sidBlockCache = new Map<string, Uint8Array>(); // full SID blocks never change (append-only table); ~8 MB per run
+  async findSid(name: string): Promise<number | null> {
+    if (this.sidByName.has(name)) return this.sidByName.get(name)!;
+    const T = await this.sidTables();
+    if (!T) return null;
+    const want = name.length + 1; // FString Num includes the terminator
+    for (const [base, sign] of [[T.pos, 1], [T.neg, -1]] as const) {
+      const table = this.deps.exeBase + base;
+      for (let bi = 0; bi < 4096; bi++) {
+        const block = await this.ptr(table + bi * 8);
+        if (!isHeapPtr(block) || block % 0x10000 !== 0) break;
+        const next = await this.ptr(table + (bi + 1) * 8);
+        const last = !isHeapPtr(next) || next % 0x10000 !== 0; // the last block can still gain entries: never cached
+        for (let off = 0; off < 1024 * 32; off += 4096) {
+          const ck = `${block}:${off}`;
+          let b = last ? null : this.sidBlockCache.get(ck) ?? null;
+          if (!b) {
+            b = await this.read(block + off, 4096);
+            if (!b) break;
+            if (!last) this.sidBlockCache.set(ck, b);
+          }
+          for (let k = 0; k < 4096; k += 32) {
+            if (i32(b, k + 8) !== want) continue;
+            const idx = sign * (bi * 1024 + (off + k) / 32);
+            if ((await this.sid(idx)) === name) {
+              this.sidByName.set(name, idx);
+              return idx;
+            }
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   private async protoSidOf(proto: number): Promise<string | null> {
     if (this.protoSid.has(proto)) return this.protoSid.get(proto)!;
     if (!isHeapPtr(proto)) return null;

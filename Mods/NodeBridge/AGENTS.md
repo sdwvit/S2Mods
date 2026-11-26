@@ -16,8 +16,7 @@ Defined in `nodebridge/main.mts` (`ENDPOINTS`); `GET /` lists them.
 - `/gv?sid=<SID>` or `/gv?q=<substr>`: global variable values, read from `UGlobalVariableManager` (static pointer
   `globalVariableManager` in zone.mts `BUILD_LAYOUTS`). String values are SID indices, decoded to the SID.
 - `/relation?a=&b=` (a/b: `player`, `uid:N`, `sid:X` or a bare SID, or a relation subject id), `/relations?of=player`,
-  `/relation/set?a=&b=&value=` (writes the record directly, bypassing the game's change hooks),
-  `/relation/factions?a=&b=&value=` (`XSetRelationBetweenFactions`), `/relation/radius?r=500&value=-500`.
+  `/relation/set?a=&b=&value=` (writes the record directly, bypassing the game's change hooks).
   Code and layouts: `nodebridge/zone.mts`. Relation records live in a hash set whose bucket array is in exe .data;
   it is found once per build (~2 s scan) and kept in the build cache as `relationBuckets`.
 - Menus (`nodebridge/menu.mts`): `/menu` (screen, popup, views, visible widgets; key hints carry their input action,
@@ -28,6 +27,9 @@ Defined in `nodebridge/main.mts` (`ENDPOINTS`); `GET /` lists them.
   Identify a button by its action before acting; never press a menu button by position. Popups close with Enter
   (`IA_UI_PopupConfirm`). The shader-cooking screen ends by itself.
   Full notes (startup flow, how widgets are found, input): `eng-runtime-integration` skill, "Game menus".
+- Quests (`nodebridge/quest.mts`, read-only): `/quest/node?sid=` (prototype loaded, owning quest, active/excluded),
+  `/quest?sid=` (running, active node SIDs), `/quests?q=` (running quest SIDs). ScenarioManager singleton exe+0xa2c8610,
+  running quests at ScenarioManager+0x340, node prototypes exe+0xad80830 (static analysis 2026-11-19; layout notes in quest.mts).
 - `/find?q=<substring>&limit=200`: live UObjects by name/class. Slow: it reads names one memory read at a
   time and timed out after 2 min on the full object table. Don't use it for triage.
 

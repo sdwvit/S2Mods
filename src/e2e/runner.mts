@@ -141,6 +141,13 @@ const relation = {
     if (typeof v !== "number") throw new Error(`no player_relation for uid ${n.uid}`);
     return v;
   },
+  /** Player's relation to the NPC's whole faction (tracker player_relation_faction; ChangeRelationships on a faction moves this). */
+  async factionToPlayer(n: Npc): Promise<number> {
+    const u = await tracker(`/api/unit/${n.uid}`);
+    const v = u.player_relation_faction ?? u.unit?.player_relation_faction;
+    if (typeof v !== "number") throw new Error(`no player_relation_faction for uid ${n.uid}`);
+    return v;
+  },
 };
 
 const toNum = (v: unknown) => (typeof v === "boolean" ? Number(v) : Number(v));

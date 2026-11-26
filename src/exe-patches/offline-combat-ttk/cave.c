@@ -9,9 +9,9 @@
  *             (no weapon: strongest attack ability, baked in attacks.h by gen_attacks.py:
  *              Damage * coef_enemy ^ (ArmorPiercing - protection_enemy);
  *              not in the table: MUTANT_BASE_DMG * (1 - 0.1 * protection_enemy))
- *   dmg    *= OfflineCombatWeight / WEIGHT_REF * rand(0.75 .. 1.25)
+ *   dmg    *= rand(0.75 .. 1.25)                          (OfflineCombatWeight is ignored)
  *   burst   = GRENADE_DMG * grenades (* GRENADE_VS_MUTANT against mutants)
- *   TTK     = max(0, effHP_enemy - burst) / dmg          shorter TTK wins
+ *   TTK     = max(0, effHP_enemy - burst) / dmg          shorter TTK wins; equal TTK: both die
  *   winner HP -= burst_loser + dmg_loser * TTK_winner    (medkits absorb first, HP stays >= 1)
  *
  * Every input is read live from the offline unit model (FUnitModel), so loot and weapon swaps count.
@@ -40,8 +40,7 @@ u8 *p_name_pool(void);
 #define GRENADE_DMG 40.0f
 #define GRENADE_MAX 3
 #define GRENADE_VS_MUTANT 0.5f /* grenades do less to mutants (no inventory = mutant) */
-#define MUTANT_BASE_DMG 16.0f /* per exchange, before the weight multiplier */
-#define WEIGHT_REF 10.0f      /* NPCBase weight: plain humans keep their weapon damage */
+#define MUTANT_BASE_DMG 16.0f /* per exchange */
 #define PROT_CAP 4.5f
 #define RAND_SPREAD 0.25f
 #define NO_KILL 1.0e9f
@@ -53,7 +52,6 @@ static const float RANK_ACC[4] = {0.6f, 0.7f, 0.8f, 0.9f};
 #define U_PROTO 0x658
 #define U_INV 0x678
 /* ObjPrototype */
-#define OP_WEIGHT 0x568
 #define OP_COEF_PROJ 0x58a /* half */
 /* inventory component */
 #define INV_CONTAINER 0x1c0
@@ -220,7 +218,7 @@ static const struct attack *find_attack(u32 h) {
 
 typedef struct {
     u8 *unit;
-    float hp, prot, coef, weight, medhp, burst;
+    float hp, prot, coef, medhp, burst;
     float attack, attack_ap; /* baked strongest ability; attack 0 = not in the table */
     i32 mutant;
     i32 rank, nweap;
@@ -248,12 +246,10 @@ static void read_side(side *s, u8 *unit) {
     s->prot = 0.0f;
     s->nweap = 0;
     s->coef = 1.0f;
-    s->weight = 0.0f;
     s->attack = 0.0f;
     s->attack_ap = 0.0f;
     u8 *op = RD(u8 *, unit, U_PROTO);
     if (op) {
-        s->weight = (float)RD(i32, op, OP_WEIGHT);
         float c = half_to_float(RD(u16, op, OP_COEF_PROJ));
         if (c > 0.0f && c < 100.0f) s->coef = c;
         const struct attack *at = find_attack(sid_hash(RD(i32, op, P_SID)));
@@ -310,7 +306,7 @@ static void read_side(side *s, u8 *unit) {
     s->burst = GRENADE_DMG * (float)grenades;
 }
 
-/* damage per exchange of s against enemy e, before the random spread; weight scales it */
+/* damage per exchange of s against enemy e, before the random spread */
 static float damage(side *s, side *e) {
     float best = 0.0f;
     for (i32 k = 0; k < s->nweap; k++) {
@@ -319,7 +315,7 @@ static float damage(side *s, side *e) {
     }
     if (best <= 0.0f && s->attack > 0.0f) best = s->attack * powf_(e->coef, s->attack_ap - e->prot);
     if (best <= 0.0f) best = MUTANT_BASE_DMG * (1.0f - 0.1f * e->prot);
-    return best * (s->weight > 1.0f ? s->weight : 1.0f) / WEIGHT_REF;
+    return best;
 }
 
 static float ttk(side *s, float dmg, side *e) {
@@ -346,8 +342,12 @@ i32 duel(u8 *attacker, u8 *target) {
     i32 a_wins;
     if (ta < tt) a_wins = 1;
     else if (tt < ta) a_wins = 0;
-    else if (ta >= NO_KILL && a.weight != t.weight) a_wins = a.weight > t.weight; /* neither can hurt the other */
-    else a_wins = frand() < 0.5f;
+    else {
+        /* equal time to kill (e.g. both die to the other's grenades): both die. The vanilla code kills the
+         * target; the attacker's HP goes to 0 here. */
+        set_hp(attacker, 0.0f);
+        return 0;
+    }
     if (a_wins) wound_winner(&a, &t, dt, ta);
     else wound_winner(&t, &a, da, tt);
     return a_wins;

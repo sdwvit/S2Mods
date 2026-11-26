@@ -1,3 +1,4 @@
+import { cacheHit, cacheMiss } from "./cache/cache-stats.mts";
 import fs, { lstatSync } from "node:fs";
 import path from "node:path";
 import { baseCfgDir, dlcCfgDir } from "./base-paths.mts";
@@ -7,10 +8,11 @@ import { logger } from "./logger.mts";
 let allCfgs;
 export async function getCfgFiles(suffix = "", contains = false): Promise<string[]> {
   if (L3Cache[suffix]?.length) {
-    logger.log(`Using cached .cfg files for suffix "${suffix}" (${L3Cache[suffix].length} files)`);
+    cacheHit("L3");
     return L3Cache[suffix];
   }
   L3CacheState.needsUpdate = true;
+  cacheMiss("L3");
   const cfgFiles: string[] = allCfgs ?? [];
 
   if (!cfgFiles.length) {
@@ -41,10 +43,11 @@ let allDlcCfgs: string[];
 export async function getDlcCfgFiles(suffix: string, contains = false): Promise<string[]> {
   const cacheKey = `dlc:${contains ? "contains:" : ""}${suffix}`;
   if (L3Cache[cacheKey]) {
-    logger.log(`Using cached DLC .cfg files for suffix "${suffix}" (${L3Cache[cacheKey].length} files)`);
+    cacheHit("L3");
     return L3Cache[cacheKey];
   }
   L3CacheState.needsUpdate = true;
+  cacheMiss("L3");
 
   if (!allDlcCfgs) {
     if (!fs.existsSync(dlcCfgDir)) {

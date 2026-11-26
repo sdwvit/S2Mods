@@ -4,7 +4,7 @@
 static const struct attack { u32 hash; u16 dmg; u16 ap16; } ATTACKS[ATTACK_COUNT] = {
     {0x027bd143u, 30, 16}, /* MoldyBlinddog: MoldyBlindDog_RunAttack_Left */
     {0x02fc484du, 20, 16}, /* Flesh: Flesh_TurnAttack */
-    {0x06e9d3b4u, 30, 16}, /* HelmedBoar: HelmedBoar_RunAttack_Right */
+    {0x06e9d3b4u, 30, 16}, /* HelmedBoar: HelmedBoar_RunAttack_Left */
     {0x112ea0aeu, 32, 32}, /* Bloodsucker_Collar: Bloodsucker_JumpAttack */
     {0x2689f4a2u, 10, 16}, /* Blinddog_Collar: BlindDog_BiteAttack */
     {0x280dab0au, 45, 64}, /* Chimera: Chimera_LongJumpAttack */
@@ -13,7 +13,7 @@ static const struct attack { u32 hash; u16 dmg; u16 ap16; } ATTACKS[ATTACK_COUNT
     {0x3aa33eebu, 20, 16}, /* BoggyFlesh: BoggyFlesh_TurnAttack */
     {0x4da4c34du, 5, 48}, /* PseudoDogRetreatSummon: PseudoDogSummon_RunAttack_Right */
     {0x4da79e7eu, 30, 64}, /* Controller_Deer: Controller_ClawAttack */
-    {0x510cbddfu, 10, 48}, /* PseudoDog: PseudoDog_BiteAttack */
+    {0x510cbddfu, 10, 48}, /* PseudoDog: PseudoDog_TurnAttack */
     {0x56c36142u, 24, 48}, /* Bayun_Collar_Clone: Cat_JumpAttack */
     {0x5f7e9175u, 32, 32}, /* PrologueBloodsucker: PrologueBloodsucker_JumpAttack */
     {0x64d03d49u, 10, 0}, /* Tushkan: Tushkan_PhantomAttack */
@@ -33,5 +33,5 @@ static const struct attack { u32 hash; u16 dmg; u16 ap16; } ATTACKS[ATTACK_COUNT
     {0xe2b7506du, 30, 16}, /* Boar: Boar_RunAttack_Right */
     {0xf6947e7cu, 45, 48}, /* Pseudogiant_Collar: Pseudogiant_ShockwaveAttack */
     {0xf708d791u, 30, 64}, /* Burer: Burer_ClawAttack */
-    {0xf9c407d1u, 32, 32}, /* MistBloodsucker: Bloodsucker_JumpAttack */
+    {0xf9c407d1u, 32, 32}, /* MistBloodsucker: MistBloodsucker_JumpAttack */
 };
