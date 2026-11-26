@@ -4,12 +4,12 @@ import { KICK, transformQuestNodePrototypes } from "./transformQuestNodePrototyp
 
 export const meta: MetaType<Struct> = {
   description: `
-Map changes at the Cement Factory.[h1][/h1]
+Quality-of-life map edits at the Cement Factory hub.[h1][/h1]
 [hr][/hr]
 [list]
-[*] A personal stash
-[*] A chair you can sleep in.
-[*] Easier access to the sleeping quarters roof via ladder
+[*] A personal stash next to the trader.
+[*] Chairs next to the trader that you can sleep in.
+[*] A ladder up to the sleeping quarters roof.
 [/list]
 `,
   changenote: "Initial release.",
