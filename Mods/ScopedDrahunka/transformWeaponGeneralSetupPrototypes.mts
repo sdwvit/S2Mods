@@ -4,7 +4,7 @@ import {
   forkThreeLineSetupWithVisibleScope,
   wholePreinstalledList,
 } from "../UberToz/threeLineScope.mts";
-import { SCOPE_SID } from "./consts.mts";
+import { SCOPE_SID, SILENCER_SID } from "./consts.mts";
 
 /** The Three-Line's own scope entry. Drahunka shares its skeleton, so the sockets and the weapon icon overlay apply as they are. */
 const drahunkaScope = new Struct({
@@ -16,6 +16,21 @@ const drahunkaScope = new Struct({
   AimShellShutterVFXSocket: "X4ScopeShells",
   WeaponSpecificIcon: `Texture2D'/Game/GameLite/FPS_Game/UIRemaster/UITextures/Inventory/WeaponAndAttachments/ThreeLine/T_inv_w_threeline_en_x4scope_1.T_inv_w_threeline_en_x4scope_1'`,
 });
+
+/**
+ * The SVDM silencer on the muzzle-brake socket, so it and the brake exclude each other. Vanilla has no
+ * Three-Line muzzle attach animation; editor/silencer_setup.py maps the equip montage for it.
+ */
+const silencer = () =>
+  new Struct({
+    AttachPrototypeSID: SILENCER_SID,
+    Socket: "SinMuzzleSocket",
+    Muzzle: "SilencerMuzzle",
+    IconPosX: 205,
+    IconPosY: 9,
+    // Vanilla has no Three-Line silencer overlay; the SVDM's draws the same silencer at the same muzzle spot.
+    WeaponSpecificIcon: `Texture2D'/Game/GameLite/FPS_Game/UIRemaster/UITextures/Inventory/WeaponAndAttachments/SVDM/T_inv_w_svdm_ru_silen_3.T_inv_w_svdm_ru_silen_3'`,
+  });
 
 /**
  * Drahunka (GunGonta_SP_GS) copies the Three-Line's attachment list minus the PU scope. Puts the scope back
@@ -30,6 +45,7 @@ export function transformWeaponGeneralSetupPrototypes(struct: WeaponGeneralSetup
     fork.CompatibleAttachments = new Struct() as any;
     fork.CompatibleAttachments.__internal__.bpatch = true;
     fork.CompatibleAttachments.addNode(drahunkaScope, SCOPE_SID);
+    fork.CompatibleAttachments.addNode(silencer(), SILENCER_SID);
     fork.PreinstalledAttachmentsItemPrototypeSIDs = wholePreinstalledList(struct);
     fork.PreinstalledAttachmentsItemPrototypeSIDs.addNode(
       new Struct({ AttachSID: SCOPE_SID, bHiddenInInventory: false }),
@@ -37,7 +53,11 @@ export function transformWeaponGeneralSetupPrototypes(struct: WeaponGeneralSetup
     return fork;
   }
   if (struct.SID === "GunThreeLine_SP_GS") {
-    return forkThreeLineSetupWithVisibleScope(struct);
+    const fork = forkThreeLineSetupWithVisibleScope(struct);
+    fork.CompatibleAttachments = new Struct() as any;
+    fork.CompatibleAttachments.__internal__.bpatch = true;
+    fork.CompatibleAttachments.addNode(silencer(), SILENCER_SID);
+    return fork;
   }
   return null;
 }

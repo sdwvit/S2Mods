@@ -12,6 +12,7 @@ Drahunka takes the Three-Line Rifle's PU 3.5X scope again, so it works at range 
 [list]
 [*] Drahunka fits the PU 3.5X scope, and new copies come with it mounted.
 [*] The PU 3.5X scope is now a regular attachment with its own icon, name and description in all languages (base cost 9500, weight 0.6 kg): detach it from any Three-Line Rifle, sell it or move it between rifles. If you already own Drahunka, take the scope off a regular Three-Line Rifle.
+[*] Drahunka and the Three-Line Rifle also take the SVDM's sniper silencer.
 [/list]
 [hr][/hr]
 To get a scoped Drahunka and a spare scope in Skif's inventory, use the console command:
@@ -23,7 +24,7 @@ Logo photo: [url=https://commons.wikimedia.org/wiki/File:Mosin_pu_hungarian_M52.
 [hr][/hr]
 bPatches WeaponGeneralSetupPrototypes, AttachPrototypes, ItemGeneratorPrototypes and A-life_interrupts quest nodes.
 `,
-  changenote: "Initial release.",
+  changenote: "Two rifles now take a sniper silencer.",
   structTransformers: [
     transformWeaponGeneralSetupPrototypes,
     transformAttachPrototypes,
