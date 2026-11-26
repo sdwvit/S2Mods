@@ -23,7 +23,7 @@ Requires [b]Decoupled Ranks[/b], which ties your rank to your level.[h1][/h1]
 Already part of [b]Lair Wars[/b]: use one or the other.
 `,
   nameOverride: "Decoupled Ranks Lair Extension",
-  changenote: "Lairs now move up a tier with your rank, built into the lair data with no background quests.",
+  changenote: "Monolith fighters from tiered lairs can be killed again.",
   structTransformers: [
     transformGenericLairPrototypes,
     transformSpawnActorPrototypes,

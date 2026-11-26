@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { SpawnActorPrototype } from "s2cfgtojson";
-import { Struct } from "s2cfgtojson";
+import { lairGuid, lairSpawner, triggerVolume } from "../../src/lair-actors.mts";
 
 /**
  * Mutant lairs the mod adds to the map (`mutantLairs.json`): owner lair prototype, its faction and the position in
@@ -68,6 +67,10 @@ import { Struct } from "s2cfgtojson";
  * - 7239, 5380 m: a controller lair, with a zombie lair 25 m away at 7253, 5359 m; boss lairs within 300 m of it
  *   became snorks.
  * - 7602, 5767 m: zombies; 7275, 5685 m: boars (swapped).
+ * - 2026-11-21: 36 of the 77 added lairs IPSF held in the user's save went to the nearest under-represented human
+ *   faction (Freedom, Duty, Bandits, Mercenaries, at most 9 each, within 1.5 km of a lair it held). Their seeds got a
+ *   `_<Faction>` suffix: a new SID is a new lair to a save, so it starts with its new owner (same-SID respawns keep
+ *   the saved owner).
  *
  * Each lair becomes three cfg-only spawn actors shaped like a median vanilla mutant lair: the lair spawner, a core
  * volume (where it spawns) and a territory volume. SIDs come from `seed`: the lair's owner and position when it was
@@ -90,43 +93,7 @@ const LAIR_ABOVE_GROUND = 700;
 const CORE = { above: 150, scale: [470, 530, 200] };
 const TERRITORY = { above: 300, scale: [3500, 3200, 600] };
 
-const guid = (seed: string) => createHash("md5").update(`LairWars_${seed}`).digest("hex").toUpperCase();
-
-const listStruct = (values: string[]) => {
-  const s = new Struct();
-  values.forEach((v, i) => s.addNode(v, i));
-  s.__internal__.isArray = true;
-  return s;
-};
-
-const actor = (sid: string, x: number, y: number, z: number, fields: Record<string, unknown>) =>
-  new Struct({
-    __internal__: { rawName: sid, isRoot: true },
-    SID: sid,
-    SpawnOnStart: false,
-    PositionX: x,
-    PositionY: y,
-    PositionZ: z,
-    RotatorAngleYaw: 0,
-    RotatorAnglePitch: 0,
-    RotatorAngleRoll: 0,
-    ScaleX: 1,
-    ScaleY: 1,
-    ScaleZ: 1,
-    DLC: "None",
-    LevelName: "WorldMap_WP",
-    PlaceholderMapPath: "/Game/_Stalker_2/maps/_Stalker2_WorldMap/WorldMap_WP",
-    ...fields,
-  }) as SpawnActorPrototype;
-
-const volume = (sid: string, x: number, y: number, z: number, scale: number[]) =>
-  actor(sid, x, y, z, {
-    ScaleX: scale[0],
-    ScaleY: scale[1],
-    ScaleZ: scale[2],
-    SpawnType: "ESpawnType::Trigger",
-    TriggerShape: "ETriggerShape::Box",
-  });
+const guid = (seed: string) => lairGuid("LairWars", seed);
 
 export const mutantLairs: MutantLair[] = JSON.parse(fs.readFileSync(new URL("./mutantLairs.json", import.meta.url), "utf8"));
 
@@ -135,33 +102,14 @@ export function mutantLairActors(prototypes: string[]): SpawnActorPrototype[] {
   return mutantLairs.flatMap(({ faction, x, y, z, seed }, i) => {
     const core = guid(`${seed}_Core`);
     const territory = guid(`${seed}_Territory`);
-    const spawner = actor(guid(seed), x, y, z + LAIR_ABOVE_GROUND, {
-      SpawnOnStart: true,
-      DLC: "BaseGame",
-      SpawnedPrototypeSID: prototypes[i],
-      SpawnType: "ESpawnType::LairSpawner",
-      LairPrototypeSID: prototypes[i],
-      LairType: "ELairType::ALifeLair",
-      CanBeCaptured: true,
-      CanAttack: true,
-      CanDefend: true,
-      InitialInhabitantFaction: faction,
-      ActiveLair: true,
-      AllowSpawnInShelter: false,
-      LairPreferredSpawnType: "ELairPreferredSpawnType::CoreVolume",
-      Volumes: new Struct({
-        LairCoreVolumes: listStruct([core]),
-        LairTerritoryVolumes: listStruct([territory]),
-      }),
-      RestrictionRadius: 60000,
-      bRestrictorVolumeEnabled: false,
-      MaxSpawnRank: "ERank::Master",
-      MinSpawnRank: "ERank::Newbie",
-      NodePrototypeAppliedMods: new Struct({
-        __internal__: { bpatch: true },
-        LairWars: new Struct({ NodePrototypeModVersion: ADDED_LAIR_VERSION }),
-      }),
+    const spawner = lairSpawner(guid(seed), x, y, z + LAIR_ABOVE_GROUND, {
+      prototype: prototypes[i],
+      faction,
+      core,
+      territory,
+      mod: "LairWars",
+      version: ADDED_LAIR_VERSION,
     });
-    return [spawner, volume(core, x, y, z + CORE.above, CORE.scale), volume(territory, x, y, z + TERRITORY.above, TERRITORY.scale)];
+    return [spawner, triggerVolume(core, x, y, z + CORE.above, CORE.scale), triggerVolume(territory, x, y, z + TERRITORY.above, TERRITORY.scale)];
   });
 }

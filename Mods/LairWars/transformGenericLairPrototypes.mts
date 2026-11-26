@@ -1,7 +1,7 @@
 import { Struct, type GenericLairPrototype } from "s2cfgtojson";
 import type { MetaContext } from "../../src/meta-type.mts";
 import { tierArchetypes, vanillaLairPrototypes, vanillaOf, variantPrototype, variantPrototypeSIDs, type RankName } from "./lairTiers.mts";
-import { regionVariants, type RankBlock } from "./regionTiers.mts";
+import { flooredArchetypes, keepsVanillaSize, regionVariants, type RankBlock } from "./regionTiers.mts";
 import { addedFactionBlocks, donorOf } from "./openLairs.mts";
 
 /**
@@ -63,6 +63,23 @@ export const LAIR_GROUPS: Group[] = [
 ];
 
 const RANKS = ["Newbie", "Experienced", "Veteran", "Master"];
+
+/**
+ * Lairs refill 3x slower than vanilla (one unit per timer; 2026-11-21 tracker: a median 11 real minutes between
+ * spawns at a lair felt too fast with ~1,300 lairs). Vanilla: 180 s per unit below InitialSpawnQuantityPercent,
+ * 480 s above it, 480 s wait after a wipe. Guard and rat-swarm lairs (6/30/30) keep vanilla.
+ */
+export const REFILL = { InitialSpawnQuantityRespawnTimeSeconds: 540, MaxSpawnQuantityRespawnTimeSeconds: 1440, WipeRespawnTimeoutSeconds: 1440 };
+const slowsRefill = (sid: string) => !keepsVanillaSize(sid);
+/** REFILL on every rank block a prototype states (own, added and variant blocks). */
+function slowRefill(proto: Struct) {
+  const sid = String(proto.SID ?? proto.__internal__.rawName);
+  const parent = String(proto.__internal__.refkey ?? sid);
+  if (!slowsRefill(sid) || !slowsRefill(parent)) return proto;
+  for (const [, faction] of proto.Preset?.PossibleInhabitantFactions?.entries() ?? [])
+    for (const [, rank] of faction?.SpawnSettingsPerPlayerRanks?.entries() ?? []) if (rank instanceof Struct) Object.assign(rank, REFILL);
+  return proto;
+}
 
 /** Monolith camps hold more: every Monolith faction block's MaxSpawnQuantity x1.3 (own and open-lair blocks). */
 export const MONOLITH_CAMP_FACTOR = 1.3;
@@ -156,6 +173,12 @@ function addedFor(base: GenericLairPrototype) {
     if (isScaled(group)) added.forEach(([, block]) => scaleFactionBlock(block, group));
     added.forEach(([faction, block]) => capAtHomeSize(faction, block));
     added.forEach(([faction, block]) => scaleByFaction(faction, block));
+    if (!keepsVanillaSize(String(base.SID)))
+      added.forEach(([, block]) => {
+        for (const [, rank] of block.SpawnSettingsPerPlayerRanks?.entries() ?? [])
+          if (rank.SpawnSettingsPerArchetypes instanceof Struct)
+            rank.SpawnSettingsPerArchetypes = flooredArchetypes(rank.SpawnSettingsPerArchetypes, rank.MaxSpawnQuantity);
+      });
     addedCache.set(key, added);
   }
   return addedCache.get(key)!;
@@ -190,7 +213,7 @@ export function transformGenericLairPrototypes(struct: Struct, context: MetaCont
   if (!once) {
     once = true;
     // Variants inherit their vanilla prototype, patched below with sizes, tiers and factions.
-    out.push(...variantPrototypeSIDs.map(variantPrototype));
+    out.push(...variantPrototypeSIDs.map(variantPrototype).map(floorRankLists));
     // Region variants (regionTiers.mts) of every prototype a lair outside R1 uses, spawn-pool variants included.
     for (const sid of [...Object.keys(vanillaLairPrototypes), ...variantPrototypeSIDs]) {
       const base = vanillaOf(sid);
@@ -204,7 +227,17 @@ export function transformGenericLairPrototypes(struct: Struct, context: MetaCont
   }
   const patch = patchVanillaLair(struct);
   if (patch) out.push(patch);
-  return out.length ? out : null;
+  return out.length ? out.map(slowRefill) : null;
+}
+
+/** LAIR_SIZE_FLOOR on every archetype list a prototype states (for prototypes built outside patchVanillaLair). */
+function floorRankLists(proto: Struct) {
+  if (keepsVanillaSize(String(proto.SID ?? proto.__internal__.rawName))) return proto;
+  for (const [, faction] of proto.Preset?.PossibleInhabitantFactions?.entries() ?? [])
+    for (const [, rank] of faction?.SpawnSettingsPerPlayerRanks?.entries() ?? [])
+      if (rank?.SpawnSettingsPerArchetypes instanceof Struct)
+        rank.SpawnSettingsPerArchetypes = flooredArchetypes(rank.SpawnSettingsPerArchetypes, rank.MaxSpawnQuantity);
+  return proto;
 }
 
 function patchVanillaLair(struct: Struct) {
@@ -213,14 +246,15 @@ function patchVanillaLair(struct: Struct) {
   const tiered = tierArchetypes[struct.__internal__.rawName];
   const factions = struct.Preset?.PossibleInhabitantFactions;
   const added = addedFor(struct as any);
-  if (!factions || (!scaled && !tiered && !added.length && !factions.entries().some(([key, f]) => factionFactor(String(f?.Faction ?? key)) !== 1))) return null;
+  const refill = slowsRefill(String(struct.SID));
+  if (!factions || (!refill && !scaled && !tiered && !added.length && !factions.entries().some(([key, f]) => factionFactor(String(f?.Faction ?? key)) !== 1))) return null;
 
   const fork = struct.fork();
   fork.Preset = patched(struct.Preset);
   fork.Preset.PossibleInhabitantFactions = patched(factions);
 
   const factored = factions.entries().some(([key, f]) => factionFactor(String(f?.Faction ?? key)) !== 1);
-  if (scaled || tiered || factored) {
+  if (scaled || tiered || factored || refill) {
     for (const [factionKey, faction] of factions.entries()) {
       const ranks = faction.SpawnSettingsPerPlayerRanks;
       if (!ranks) continue;
@@ -235,6 +269,10 @@ function patchVanillaLair(struct: Struct) {
         // Without bpatch: the tier's archetype list replaces vanilla's whole.
         const archetypes = tieredRanks?.[rankKey as RankName];
         if (archetypes) rankFork.SpawnSettingsPerArchetypes = archetypes;
+        // LAIR_SIZE_FLOOR: a full list (no bpatch), so it replaces vanilla's whole
+        const list = archetypes ?? rank.SpawnSettingsPerArchetypes;
+        if (list instanceof Struct && !keepsVanillaSize(struct.SID))
+          rankFork.SpawnSettingsPerArchetypes = flooredArchetypes(list, (rankFork.MaxSpawnQuantity ?? rank.MaxSpawnQuantity) === undefined ? undefined : Number(rankFork.MaxSpawnQuantity ?? rank.MaxSpawnQuantity));
         factionFork.SpawnSettingsPerPlayerRanks[rankKey] = rankFork;
       }
       fork.Preset.PossibleInhabitantFactions[factionKey] = factionFork;

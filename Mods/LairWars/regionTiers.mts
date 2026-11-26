@@ -2,6 +2,40 @@ import { Struct, type GenericLairPrototype } from "s2cfgtojson";
 import { hubLairs } from "./hubLairs.mts";
 import { lairs, RANKS } from "./lairTiers.mts";
 import { mutantLairs } from "./mutantLairs.mts";
+import { EXPANSION_MIN_SQUAD_SIZE } from "./transformNPCNeedsPresetPrototypes.mts";
+
+/**
+ * Smallest lair size: 2x the smallest expansion squad. The game rolls a lair's size uniformly from its rank
+ * block's sum of MinQuantityPerArchetype up to MaxSpawnQuantity (retail exe 0x143215e0c, on lair init and every
+ * owner change). Vanilla mins are mostly 0, so a lair could roll 1 and empty itself with its first squad: in the
+ * 2026-11-17 session, 190 lairs held 1 and they flipped owner the most.
+ */
+export const LAIR_SIZE_FLOOR = Math.ceil(2 * EXPANSION_MIN_SQUAD_SIZE);
+
+/** Lairs that keep vanilla sizes (guard posts, rat swarms). */
+export const keepsVanillaSize = (sid: string) => sid.startsWith("Guard") || sid.startsWith("RatSwarm");
+
+/**
+ * A copy of an archetype list whose MinQuantityPerArchetype sum is at least min(LAIR_SIZE_FLOOR, max). Missing
+ * minimums go one at a time to the archetypes that can spawn (SpawnWeight > 0), most likely first.
+ */
+export function flooredArchetypes(list: Struct, max: number | undefined): Struct {
+  const out = new Struct();
+  for (const [key, value] of list.entries())
+    out.addNode(
+      new Struct({ MinQuantityPerArchetype: Number((value as any)?.MinQuantityPerArchetype ?? 0), SpawnWeight: Number((value as any)?.SpawnWeight ?? 0) }),
+      key,
+    );
+  const target = Math.min(LAIR_SIZE_FLOOR, max ?? LAIR_SIZE_FLOOR);
+  const live = out
+    .entries()
+    .map(([, v]) => v as any)
+    .filter((v) => v.SpawnWeight > 0)
+    .sort((a, b) => b.SpawnWeight - a.SpawnWeight);
+  let sum = out.entries().reduce((s, [, v]) => s + (v as any).MinQuantityPerArchetype, 0);
+  for (let i = 0; live.length && sum < target; i++, sum++) live[i % live.length].MinQuantityPerArchetype++;
+  return out;
+}
 
 /**
  * Region tiers: a lair's tier is max(player rank tier, its region's tier), so a far region spawns its higher-rank
@@ -124,7 +158,7 @@ export function regionVariants(prototype: string, factions: string[], blockOf: (
             if (list[key as string] === undefined)
               list.addNode(new Struct({ MinQuantityPerArchetype: 0, SpawnWeight: 0 }), key);
           });
-          block.SpawnSettingsPerArchetypes = list;
+          block.SpawnSettingsPerArchetypes = keepsVanillaSize(prototype) ? list : flooredArchetypes(list, top.MaxSpawnQuantity);
         }
         ranks.addNode(block, rank);
       }

@@ -35,3 +35,5 @@ transformMobs.files = enemyCloneFileSuffixes.filter((suffix) =>
   noAPFiles.some((f) => suffix.endsWith(f)),
 );
 transformMobs.inheritDuplicates = true;
+// Load after LairWars/LairTiers, which create the structs this patches.
+transformMobs.zIndex = 5;

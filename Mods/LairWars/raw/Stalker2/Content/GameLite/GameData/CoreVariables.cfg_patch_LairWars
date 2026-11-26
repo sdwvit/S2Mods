@@ -1,0 +1,8 @@
+DefaultConfig : struct.begin {bpatch}
+   CorpseOnlineTime = 7200
+   CorpseSeenOnlineTime = 3600
+   CorpseALifeOnlineTime = 7200
+   CorpseTimeout = 24000
+   CorpseDespawnToOfflineTimeCoef = 1
+   AlifeCorpsesHardcap = 3000
+struct.end

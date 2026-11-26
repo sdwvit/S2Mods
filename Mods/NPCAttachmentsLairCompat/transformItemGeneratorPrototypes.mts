@@ -45,3 +45,5 @@ export const transformItemGeneratorPrototypes: StructTransformer<ItemGeneratorPr
 };
 
 transformItemGeneratorPrototypes.files = ["/ItemGeneratorPrototypes.cfg", "/DynamicItemGenerator.cfg"];
+// Load after LairWars/LairTiers, which create the structs this patches.
+transformItemGeneratorPrototypes.zIndex = 5;

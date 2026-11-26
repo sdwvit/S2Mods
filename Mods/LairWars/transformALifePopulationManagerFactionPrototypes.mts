@@ -1,4 +1,5 @@
 import type { Struct } from "s2cfgtojson";
+import { ADDED_FACTIONS } from "./openLairs.mts";
 
 /**
  * Every expansion into an occupied lair turns into a fight (vanilla 50% per faction), and the
@@ -52,6 +53,21 @@ export function transformALifePopulationManagerFactionPrototypes(struct: Struct)
     const goals = removeDefensiveBrake(faction.ALifeFactionGoals);
     if (goals) factionFork.ALifeFactionGoals = goals;
     fork.Factions[key] = factionFork;
+  }
+  // Added subfactions expand like the faction they copy (openLairs.mts ADDED_FACTIONS). A full copy: a nested
+  // refkey isn't resolved (openLairs.mts, "Full copies").
+  for (const [faction, parent] of Object.entries(ADDED_FACTIONS)) {
+    const source = struct.Factions.entries().find(([, f]) => String(f.Faction) === parent)?.[1];
+    if (!source) continue;
+    const added = source.clone();
+    added.Faction = faction;
+    added.ALifeLairExpansionBattleChance = EXPANSION_BATTLE_CHANCE;
+    for (const [, goal] of added.ALifeFactionGoals?.entries() ?? []) {
+      const tactic = String(goal.TacticType);
+      if (tactic.endsWith("::Normal")) goal.MaxLairs = DEFENSIVE_MIN_LAIRS - 1;
+      else if (tactic.endsWith("::Defensive")) goal.MinLairs = DEFENSIVE_MIN_LAIRS;
+    }
+    fork.Factions.addNode(added, faction);
   }
   return fork;
 }

@@ -2,7 +2,7 @@ import type { GenericLairPrototype } from "s2cfgtojson";
 import { Struct } from "s2cfgtojson";
 import { readFileAndGetStructs } from "../../src/read-file-and-get-structs.mts";
 import { isGuardLairPrototype } from "./hubLairs.mts";
-import { tierArchetypes, type RankName } from "./lairTiers.mts";
+import { subfactionArchetype, tierArchetypes, type RankName } from "./lairTiers.mts";
 
 /**
  * Open lairs: every lair prototype outside the hubs lists every faction the A-Life population manager expands
@@ -35,7 +35,15 @@ const vanillaLairBySID = Object.fromEntries(vanillaLairs.map((s) => [s.__interna
 const population = (await readFileAndGetStructs<Struct>("ALifePopulationManagerFactionPrototypes.cfg")).find(
   (s) => s.SID === "Default",
 );
-export const EXPANDING_FACTIONS: string[] = (population?.Factions?.entries() ?? []).map(([, f]) => String(f.Faction));
+/**
+ * Subfactions the mod adds to the population manager (transformALifePopulationManagerFactionPrototypes.mts), each
+ * with the faction whose lair blocks it copies: DepoBandits (the Depot bandits, transformSpawnActorPrototypes.mts).
+ */
+export const ADDED_FACTIONS: Record<string, string> = { DepoBandits: "Bandits" };
+export const EXPANDING_FACTIONS: string[] = [
+  ...(population?.Factions?.entries() ?? []).map(([, f]) => String(f.Faction)),
+  ...Object.keys(ADDED_FACTIONS),
+];
 
 const isOpenLairPrototype = (lair: GenericLairPrototype) => {
   const sid = lair.__internal__.rawName;
@@ -63,6 +71,13 @@ for (const faction of EXPANDING_FACTIONS) {
     vanillaLairs.filter(isOpenLairPrototype).map((lair) => donorIn(lair, faction)).find(Boolean);
   if (donor) donors[faction] = donor;
 }
+for (const [faction, parent] of Object.entries(ADDED_FACTIONS)) {
+  const donor = donors[parent];
+  if (!donor) continue;
+  const block = donor.block.clone() as FactionBlock;
+  block.Faction = faction;
+  donors[faction] = { ...donor, block };
+}
 
 /** The vanilla lair a faction's open-lair blocks copy from (its home species' lair for a mutant). */
 export const donorOf = (faction: string): Donor | undefined => donors[faction];
@@ -86,6 +101,13 @@ export function addedFactionBlocks(lair: GenericLairPrototype): Array<[string, F
       if (size !== undefined) rankBlock.MaxSpawnQuantity = size;
       const mix = tiers?.[rank as RankName];
       if (mix) rankBlock.SpawnSettingsPerArchetypes = mix.clone();
+      // A subfaction spawns its own NPCs (lairTiers.mts SUBFACTION_NPCS).
+      const list = rankBlock.SpawnSettingsPerArchetypes;
+      if (list instanceof Struct && list.entries().some(([key]) => subfactionArchetype(faction, String(key)) !== String(key))) {
+        const renamed = new Struct();
+        list.entries().forEach(([key, value]) => renamed.addNode(value, subfactionArchetype(faction, String(key))));
+        rankBlock.SpawnSettingsPerArchetypes = renamed;
+      }
     });
     return [faction, block];
   });

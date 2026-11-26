@@ -9,6 +9,7 @@ import { transformEnemyObjPrototypes } from "./transformEnemyObjPrototypes.mts";
 import { transformItemGenerators } from "./transformItemGenerators.mts";
 import { transformALifePolicyPrototypes } from "./transformALifePolicyPrototypes.mts";
 import { transformRelationPrototypes } from "./transformRelationPrototypes.mts";
+import { transformCoreVariables } from "./transformCoreVariables.mts";
 
 export const meta: MetaType<Struct> = {
   description: `
@@ -23,7 +24,7 @@ Every faction and mutant species can spread across the Zone and take over other 
 [*] Squads can leave with just one member. Large mutants—chimeras, pseudogiants, controllers, burers and poltergeists—travel alone or in groups of two or three. Other mutants and humans travel in groups of up to four, and zombies up to five.
 [*] Moving into an occupied lair always starts a fight. The Zone also checks for new moves much more often.
 [*] Factions and mutants keep pushing after taking a lair. They won't settle down to defend their territory, so one side can eventually take over the Zone.
-[*] Any lair outside the hubs can be captured by any faction or mutant species, regardless of location.
+[*] Any lair outside the hubs and off the rooftops can be captured by any faction or mutant species, regardless of location. The Depot bandit camp and the Flea Market, held by loners, can't be captured.
 [*] Each time your rank increases, every lair goes up a tier, with tougher inhabitants and better gear.
 [*] Regions also have a minimum tier. Each lair uses your rank or the region's minimum, whichever is higher, regardless of who holds it:
 [list]
@@ -36,6 +37,7 @@ Every faction and mutant species can spread across the Zone and take over other 
 [*] Lair populations depend on the species and grow with your rank. Tushkans and blind dogs gather in large numbers; fleshes and boars around a dozen; snorks 15–20; pseudodogs and bayuns 3–5; bloodsuckers 4–6; burers 3–5; poltergeists 2–4; controllers 2–8; deer 3–6; chimeras and pseudogiants 2–6; rats 2–3. Human camps also hold more people than in vanilla. Guard posts and rat swarms are unchanged.
 [*] Lairs refill even while you're nearby (but never within 25 m of you): 30 minutes after a full wipe, or 10 minutes after a partial wipe.
 [*] The Zone can support up to 15,000 living units, so roaming squads aren't removed before they reach their destination.
+[*] Dead bodies stay in the world about four times longer. Looted bodies disappear as in vanilla.
 [/list]
 `,
   previousVersion: `
@@ -53,7 +55,7 @@ Same as the main file, with these differences:
 
 Guard posts and rat nests are unchanged. Install only one version.
 `,
-  changenote: "Far regions have far fewer snork lairs with weaker mutants mixed in, and lairs no longer refill within 25 m of you.",
+  changenote: "Monolith fighters from lairs can be killed again, lairs never roll a size too small to send out a squad and still hold their ground, rooftop lairs, the Depot bandit camp and the loners' Flea Market can no longer be captured, the Flea Market keeps its vanilla crowd size, the Depot bandits now expand, IPSF hands some of its captured lairs to nearby factions, lairs refill three times slower, and dead bodies stay in the world much longer.",
   structTransformers: [
     transformNPCNeedsPresetPrototypes,
     transformGenericLairPrototypes,
@@ -64,5 +66,6 @@ Guard posts and rat nests are unchanged. Install only one version.
     transformItemGenerators,
     transformALifePolicyPrototypes,
     transformRelationPrototypes,
+    transformCoreVariables,
   ] as MetaType<Struct>["structTransformers"],
 };

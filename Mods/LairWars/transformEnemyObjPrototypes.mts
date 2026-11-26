@@ -1,7 +1,7 @@
 import type { ObjPrototype } from "s2cfgtojson";
 import { BIG_MUTANT_PRESET } from "./transformNPCNeedsPresetPrototypes.mts";
 import type { StructTransformer } from "../../src/meta-type.mts";
-import { buildEnemyClone, enemyCloneFileSuffixes, enemyClonesByArchetype } from "./lairTiers.mts";
+import { buildEnemyClone, enemyCloneFileSuffixes, enemyClonesByArchetype, subfactionClones } from "./lairTiers.mts";
 
 /**
  * Bayun and Pseudodog expand in packs: they move from MutantGenericNeedsNoExpansionPreset (the big loners, squads
@@ -60,36 +60,32 @@ const needsWeight = (struct: ObjPrototype) => {
   return struct.OfflineCombatWeight !== undefined && w > 0;
 };
 
-function patchObj(struct: ObjPrototype) {
+/** The fields this mod bpatches into a vanilla ObjPrototype, or undefined when it leaves it alone. */
+function bpatchFields(struct: ObjPrototype): Record<string, unknown> | undefined {
   const preset = NEEDS_PRESET[struct.__internal__.rawName];
   const monolith = isMonolithArchetype(struct.__internal__.rawName);
-  const weight = needsWeight(struct) || monolith;
-  if (!preset && !weight) return null;
-  const fork = struct.fork();
-  fork.__internal__.bpatch = true;
-  if (preset) fork.NeedsPresetSID = preset;
-  if (weight) fork.OfflineCombatWeight = monolith ? offlineCombatWeight(10) + MONOLITH_WEIGHT_BONUS : offlineCombatWeight(Number(struct.OfflineCombatWeight));
-  return fork;
-}
-
-/** Emits the tier lairs' enemies (`<Archetype>_LT<Rank>T<n>`, mutants `_LT<n>`) after their archetype. */
-export const transformEnemyObjPrototypes: StructTransformer<ObjPrototype> = (struct) => {
-  const rawName = struct.__internal__.rawName;
-  const patch = patchObj(struct);
-  const overrides = {
-    ...(NEEDS_PRESET[rawName] ? { NeedsPresetSID: NEEDS_PRESET[rawName] } : {}),
-    ...(isMonolithArchetype(rawName)
+  if (!preset && !needsWeight(struct) && !monolith) return undefined;
+  return {
+    ...(preset ? { NeedsPresetSID: preset } : {}),
+    ...(monolith
       ? { OfflineCombatWeight: offlineCombatWeight(10) + MONOLITH_WEIGHT_BONUS }
       : needsWeight(struct)
         ? { OfflineCombatWeight: offlineCombatWeight(Number(struct.OfflineCombatWeight)) }
         : {}),
   };
+}
+
+/** Emits the tier lairs' enemies (`<Archetype>_LT<Rank>T<n>`, mutants `_LT<n>`) after their archetype. */
+export const transformEnemyObjPrototypes: StructTransformer<ObjPrototype> = (struct) => {
+  const fields = bpatchFields(struct);
+  const patch = fields ? Object.assign(struct.fork(), fields) : undefined;
+  if (patch) patch.__internal__.bpatch = true;
   const out = [
     ...(patch ? [patch] : []),
-    // A clone that refkeys a struct bpatched above would inherit the bpatch block, so it copies the vanilla struct.
-    ...(enemyClonesByArchetype[rawName]?.map((key) =>
-      buildEnemyClone(key, patch ? overrides : undefined),
-    ) ?? []),
+    // Clones of a bpatched archetype are full copies (buildEnemyClone).
+    ...(enemyClonesByArchetype[struct.__internal__.rawName]?.map((key) => buildEnemyClone(key, bpatchFields)) ?? []),
+    // Subfaction NPCs (DepoBandits) and their tier twins, like vanilla's Sultan bandits (lairTiers.mts).
+    ...(patch ? [] : subfactionClones(struct.__internal__.rawName, bpatchFields)),
   ];
   return out.length ? out : null;
 };

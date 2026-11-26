@@ -596,6 +596,45 @@ export function variantPrototype(sid: string) {
   return variant;
 }
 
+/**
+ * Subfaction NPCs, built like vanilla's Sultan bandits (`GeneralNPC_SultanBandit_<Role>`: the Bandit archetype with
+ * its own Faction). `GeneralNPC_DepoBandit_<Role>` copies `GeneralNPC_Bandit_<Role>` with Faction DepoBandits, and
+ * every Bandit tier clone gets a DepoBandit twin that inherits that copy (transformEnemyObjPrototypes.mts). The
+ * subfaction's lair blocks list the twins (openLairs.mts).
+ */
+export const SUBFACTION_NPCS: Record<string, { from: string; to: string }> = {
+  DepoBandits: { from: "GeneralNPC_Bandit_", to: "GeneralNPC_DepoBandit_" },
+};
+/** The subfaction's NPC for an archetype key (vanilla or tier clone); other keys unchanged. */
+export function subfactionArchetype(faction: string, key: string) {
+  const npcs = SUBFACTION_NPCS[faction];
+  return npcs && key.startsWith(npcs.from) ? npcs.to + key.slice(npcs.from.length) : key;
+}
+/** The subfaction copy of a vanilla archetype and the twins of its tier clones, base first. */
+export function subfactionClones(archetype: string, bpatchFields: BpatchFields): ObjPrototype[] {
+  const out: ObjPrototype[] = [];
+  for (const [faction, npcs] of Object.entries(SUBFACTION_NPCS)) {
+    if (!archetype.startsWith(npcs.from) || !enemyClonesByArchetype[archetype]) continue;
+    const baseSID = subfactionArchetype(faction, archetype);
+    const base = objByKey[archetype].struct.clone() as ObjPrototype;
+    base.__internal__.rawName = baseSID;
+    base.__internal__.isRoot = true;
+    base.__internal__.bpatch = false;
+    base.SID = baseSID;
+    base.Faction = faction;
+    out.push(foldBpatchedParents(base, bpatchFields));
+    for (const key of enemyClonesByArchetype[archetype]) {
+      const twin = buildEnemyClone(key, bpatchFields);
+      const sid = subfactionArchetype(faction, key);
+      twin.__internal__.rawName = sid;
+      twin.__internal__.refkey = baseSID;
+      twin.SID = sid;
+      out.push(twin);
+    }
+  }
+  return out;
+}
+
 export const enemyCloneFileSuffixes = [
   ...new Set(Object.values(enemyClones).map((c) => c.file.slice(c.file.indexOf("/ObjPrototypes/")))),
 ];
@@ -624,15 +663,6 @@ function deepMerge(target: Struct, source: Struct) {
   return target;
 }
 
-/**
- * Nested structs inherit field by field (vanilla zombies restate only `VitalParams.MaxHP`).
- *
- * `overrides` is for an archetype that this mod also bpatches in the same file (transformEnemyObjPrototypes.mts).
- * There `refkey=<archetype>` resolves to the bpatch block, which has no AgentType, so the game gives the clone
- * EAgentType::PluginAgent and NPC setup crashes on its null agent component (exe+0x8484b5; Bayun_LT*, 2026-11-08).
- * Such a clone is a full copy of the vanilla struct instead, keeping its refurl/refkey, with the bpatched fields
- * (`overrides`) and the tier fields merged in.
- */
 /** Shared sub-structs (`ref/refs.cfg`) by name; copies inline them. */
 const sharedRefs = Object.fromEntries((await readFileAndGetStructs<Struct>("ref/refs.cfg")).map((s) => [s.__internal__.rawName, s]));
 const inlineRefs = (s: Struct) => {
@@ -648,9 +678,47 @@ const inlineRefs = (s: Struct) => {
   }
 };
 
-export function buildEnemyClone(key: string, overrides?: Record<string, unknown>) {
+/** The fields transformEnemyObjPrototypes.mts bpatches into a vanilla ObjPrototype, or undefined. */
+export type BpatchFields = (struct: ObjPrototype) => Record<string, unknown> | undefined;
+
+/**
+ * A new struct whose refkey names a struct this mod bpatches inherits only the bpatch block. With `refkey=NPCBase`
+ * (bpatched for OfflineCombatWeight) the Monolith tier clones lost NPCBase's vitals and could not be killed
+ * (2026-11-22). Each such parent is merged into the copy, with its bpatched fields, until the refkey names a
+ * struct the mod leaves alone. Refurls get `../`, as the patch sits one folder below the vanilla file.
+ */
+function foldBpatchedParents(copy: ObjPrototype, bpatchFields: BpatchFields) {
+  for (;;) {
+    const { refurl, refkey } = copy.__internal__;
+    const parent = !refurl && typeof refkey === "string" ? objByKey[refkey]?.struct : undefined;
+    const fields = parent && bpatchFields(parent);
+    if (!parent || !fields) return copy;
+    const merged = Object.assign(parent.clone(), fields) as ObjPrototype;
+    inlineRefs(merged);
+    deepMerge(merged, copy);
+    Object.assign(merged.__internal__, {
+      rawName: copy.__internal__.rawName,
+      isRoot: true,
+      bpatch: false,
+    });
+    if (merged.__internal__.refurl) merged.__internal__.refurl = `../${merged.__internal__.refurl}`;
+    copy = merged;
+  }
+}
+
+/**
+ * Tier clone of a vanilla archetype: `refkey=<archetype>` plus the tier fields. Nested structs inherit field by
+ * field (vanilla zombies restate only `VitalParams.MaxHP`).
+ *
+ * When this mod bpatches the archetype in the same file, `refkey=<archetype>` resolves to the bpatch block, which has
+ * no AgentType, so the game gives the clone EAgentType::PluginAgent and NPC setup crashes on its null agent component
+ * (exe+0x8484b5; Bayun_LT*, 2026-11-08). Such a clone is a full copy of the vanilla struct instead, with the
+ * bpatched fields and the tier fields merged in, and bpatched parents folded in too (foldBpatchedParents).
+ */
+export function buildEnemyClone(key: string, bpatchFields?: BpatchFields) {
   const { archetype, rank, tier, mutant } = enemyClones[key];
   const clone = buildEnemyCloneFields(key, archetype, rank, tier, mutant);
+  const overrides = bpatchFields?.(objByKey[archetype].struct);
   if (!overrides) return clone;
   const copy = objByKey[archetype].struct.clone() as ObjPrototype;
   copy.__internal__.rawName = key;
@@ -663,7 +731,7 @@ export function buildEnemyClone(key: string, overrides?: Record<string, unknown>
     copy.BinocularsParamsSID ??= resolveObjField(archetype, (s) => s.BinocularsParamsSID) ?? "HumanBinocularsParams";
   }
   inlineRefs(copy);
-  return deepMerge(copy, clone) as ObjPrototype;
+  return foldBpatchedParents(deepMerge(copy, clone) as ObjPrototype, bpatchFields!);
 }
 
 function buildEnemyCloneFields(key: string, archetype: string, rank: RankName | undefined, tier: number, mutant: boolean) {
