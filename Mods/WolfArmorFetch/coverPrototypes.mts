@@ -1,7 +1,5 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { Struct } from "s2cfgtojson";
-import { baseCfgDir, modFolderRaw, rawCfgEnclosingFolder } from "../../src/base-paths.mts";
+import { contextualActionActor as caActor, rootStruct as root, writeSpawnActorsInto } from "../../src/spawn-actors.mts";
 import type { StructTransformer } from "../../src/meta-type.mts";
 import { BAGOR, CONTEXTUAL, DECIDER_ITEM, DEALER_NOTE, DEALER_PDA, GUID, HOOK_NOTE, HOOK_PDA, NAME_NOTE, POS, ROLLS, VAR } from "./cover.mts";
 
@@ -10,14 +8,6 @@ import { BAGOR, CONTEXTUAL, DECIDER_ITEM, DEALER_NOTE, DEALER_PDA, GUID, HOOK_NO
  * ObjPrototypes, the two PDAs, their notes and the job's global variables. Item generators live with
  * the rewards (./transformRewards.mts).
  */
-
-const root = (SID: string, fields: Record<string, unknown>, refkey?: string) => {
-  const s = new Struct({ SID, ...fields });
-  s.__internal__.rawName = SID;
-  s.__internal__.isRoot = true;
-  if (refkey) s.__internal__.refkey = refkey;
-  return s;
-};
 
 /** The dealers: Ward heavies, each with a loadout of their own (the armor sets how they look). */
 export const DEALER_PROTOTYPES = [
@@ -59,39 +49,6 @@ const npcActor = (SID: string, pos: { x: number; y: number; z: number }, prototy
     CanBeWounded: true,
     AllowSpawnOnIsolatedNavMesh: false,
   });
-
-/** A contextual-action spot, as vanilla's `ESpawnType::ContextualAction` actors (e.g. 4BDA63044FC2FF0A247A488269613B77). */
-const caActor = (SID: string, pos: { x: number; y: number; z: number }, action: string, yaw: number) => {
-  const at = () =>
-    new Struct({
-      Vector: new Struct({ X: pos.x, Y: pos.y, Z: pos.z }),
-      Rotation: new Struct({ Pitch: 0, Yaw: yaw, Roll: 0 }),
-    });
-  return root(SID, {
-    SpawnOnStart: true,
-    PositionX: pos.x,
-    PositionY: pos.y,
-    PositionZ: pos.z,
-    RotatorAngleYaw: yaw,
-    RotatorAnglePitch: 0,
-    RotatorAngleRoll: 0,
-    ScaleX: 1,
-    ScaleY: 1,
-    ScaleZ: 1,
-    TextAboveActor: "",
-    DLC: "None",
-    LevelName: "WorldMap_WP",
-    PlaceholderMapPath: "/Game/_Stalker_2/maps/_Stalker2_WorldMap/WorldMap_WP",
-    SpawnType: "ESpawnType::ContextualAction",
-    ContextualActionSID: action,
-    CanInteractWithPlayer: true,
-    ContextualActionPreconditions: "",
-    CompoundAnimationReferences: "",
-    AttachReferences: "",
-    InLocationRotation: new Struct({ 0: new Struct({ 0: at() }) }),
-    CenterLocationRotation: new Struct({ 0: at() }),
-  });
-};
 
 /** A stalker's body, as vanilla's `BP_DeadBodyPlaceholder` actors; spawned by a quest `Spawn` node. */
 const deadBody = (SID: string, pos: { x: number; y: number; z: number }) =>
@@ -214,10 +171,7 @@ export const writeCoverSpawnActors = async () => {
     rewardStash(),
     deciderSpare(),
   ];
-  const vanilla = await readFile(path.join(baseCfgDir, "GameData", SPAWN_FILE), "utf8");
-  const target = path.join(modFolderRaw, rawCfgEnclosingFolder, "GameData", SPAWN_FILE);
-  await mkdir(path.dirname(target), { recursive: true });
-  await writeFile(target, [vanilla.trimEnd(), ...actors.map((s) => s.toString())].join("\n\n") + "\n");
+  await writeSpawnActorsInto(SPAWN_FILE, actors);
 };
 
 let onceObj = false;

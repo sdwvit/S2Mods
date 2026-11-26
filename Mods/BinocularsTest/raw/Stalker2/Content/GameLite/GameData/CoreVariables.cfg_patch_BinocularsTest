@@ -1,0 +1,3 @@
+DefaultConfig : struct.begin {bpatch}
+   BinocularsStreamingMagnificationAtMaxDistance = 1
+struct.end
