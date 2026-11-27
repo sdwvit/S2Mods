@@ -55,7 +55,7 @@ Same as the main file, with these differences:
 
 Guard posts and rat nests are unchanged. Install only one version.
 `,
-  changenote: "Monolith fighters from lairs can be killed again, lairs never roll a size too small to send out a squad and still hold their ground, rooftop lairs, the Depot bandit camp and the loners' Flea Market can no longer be captured, the Flea Market keeps its vanilla crowd size, the Depot bandits now expand, IPSF hands some of its captured lairs to nearby factions, lairs refill three times slower, and dead bodies stay in the world much longer.",
+  changenote: "Monolith fighters from lairs can be killed again, lairs never roll a size too small to send out a squad and still hold their ground, rooftop lairs, the Depot bandit camp and the loners' Flea Market can no longer be captured, the Flea Market keeps its vanilla crowd size, the Depot bandits now expand, IPSF hands some of its captured lairs to nearby factions, lairs refill three times slower, dead bodies stay in the world much longer, and factions the Military attacks can now attack Military lairs back.",
   structTransformers: [
     transformNPCNeedsPresetPrototypes,
     transformGenericLairPrototypes,

@@ -17,6 +17,7 @@ import type { MetaType } from "../../src/meta-type.mts";
 import { transformNPCPrototypes } from "./transformNPCPrototypes.mts";
 import { transformDynamicItemGenerator } from "./transformItemGenerator.mts";
 import { transformTradePrototypes } from "./transformTradePrototypes.mts";
+import { transformRelationPrototypes } from "./transformRelationPrototypes.mts";
 import { finishedTransformers } from "./finished-transformers.mts";
 
 const structTransformers = [
@@ -33,6 +34,7 @@ const structTransformers = [
   transformNPCWeaponSettingsPrototypes,
   transformQuestArtifactPrototypes,
   transformQuestItemPrototypes,
+  transformRelationPrototypes,
   transformStashPrototypes,
   transformTradePrototypes,
   transformUpgradePrototypes,
@@ -57,10 +59,11 @@ A collection of various configs aimed to increase game difficulty and make it mo
  [*] [Balance] Rifles default scopes can now be detached and sold.
  [*] [Challenge] Weapons that always came with a scope now spawn with one only 10% of the time.
  [*] [QoL] Allows buying/selling/dropping quest items.
+ [*] [Balance] Faction relations follow GAMMA: Military is hostile to everyone but Duty, Varta and Scientists; Duty fights Mercenaries; Bandits, Freedom and Mercenaries leave each other alone.
  [*] [Balance] On Hard and Stalker, player weapons hit harder and human enemies have matching extra health, so big mutants take a fair number of shots while gunfights stay the same.
 [/list]
 `,
-  changenote: `On Hard and Stalker, big mutants now go down in a fair number of shots, while human enemies take as many hits as before.`,
+  changenote: `Faction relations now follow GAMMA, so the Military and Duty have more enemies and Bandits, Freedom and Mercenaries make peace.`,
   structTransformers: structTransformers as any,
   onTransformerFinish(transformer) {
     finishedTransformers.add(transformer.name);

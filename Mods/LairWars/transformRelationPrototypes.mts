@@ -5,7 +5,8 @@ import { Struct } from "s2cfgtojson";
  * attacks at all for some expanding factions (Noon, Militaries), so they can only move into empty lairs and nearly
  * never fight. Such a faction gets an attack on every faction it is at the Enemy relation level with: the
  * `Relations` value between them is at or below the end of the first `RelationLevelRanges` band (vanilla -800).
- * Factions vanilla already lists keep vanilla's hand-made list.
+ * Each faction it attacks also gets an attack back on it. Otherwise factions vanilla already lists keep vanilla's
+ * hand-made list.
  */
 const FACTIONS = ["Bandits", "Monolith", "Duty", "Freedom", "Varta", "Neutrals", "Militaries", "Mercenaries", "Spark", "Corpus", "Scientists", "Noon", "Mutant"];
 
@@ -22,11 +23,21 @@ export function addedLairAttacks(relationPrototype: Struct): Record<string, stri
     relation.set(`${a}|${b}`, Number(v));
     if (!relation.has(`${b}|${a}`)) relation.set(`${b}|${a}`, Number(v));
   }
+  const has = new Set(restrictions.entries().filter(([, v]) => String(v) === "true").map(([k]) => String(k)));
   const out: Record<string, string[]> = {};
+  const add = (a: string, b: string) => {
+    if (has.has(`${a}->${b}`)) return;
+    has.add(`${a}->${b}`);
+    (out[a] ??= []).push(b);
+  };
   for (const a of FACTIONS) {
     if (listed.has(a)) continue;
-    const enemies = FACTIONS.filter((b) => b !== a && (relation.get(`${a}|${b}`) ?? 0) <= enemyAtOrBelow);
-    if (enemies.length) out[a] = enemies;
+    for (const b of FACTIONS)
+      if (b !== a && (relation.get(`${a}|${b}`) ?? 0) <= enemyAtOrBelow) {
+        add(a, b);
+        // Fights go both ways: each faction it attacks may attack its lairs back.
+        add(b, a);
+      }
   }
   return out;
 }
