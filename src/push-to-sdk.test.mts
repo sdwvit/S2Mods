@@ -181,15 +181,49 @@ describe("pushToSdk - what gets pushed", () => {
     expect(fs.existsSync(stale)).toBe(false);
   });
 
-  it("symlinks mod/sdk at the half owning the mod's own name", async () => {
+  it("links both halves of a split mod under mod/sdk/", async () => {
     writeRaw("GameLite/GameData/Foo_patch_MasterMod.cfg");
     writeRaw("_STALKER2/Foo.uasset");
     resolveTargets();
 
     await pushToSdk();
 
-    expect(fs.realpathSync(state.sdkLink)).toBe(
-      fs.realpathSync(target("assets", "MasterMod").modFolder),
-    );
+    expect(fs.lstatSync(state.sdkLink).isDirectory()).toBe(true);
+    expect(fs.readdirSync(state.sdkLink).sort()).toEqual(["MasterMod", "MasterModCfg"]);
+    for (const [kind, name] of [
+      ["assets", "MasterMod"],
+      ["cfgs", "MasterModCfg"],
+    ] as const) {
+      expect(fs.lstatSync(path.join(state.sdkLink, name)).isSymbolicLink()).toBe(true);
+      expect(fs.realpathSync(path.join(state.sdkLink, name))).toBe(
+        fs.realpathSync(target(kind, name).modFolder),
+      );
+    }
+  });
+
+  it("links only the halves that exist in the kit", async () => {
+    writeRaw("GameLite/GameData/Foo_patch_MasterMod.cfg");
+    resolveTargets();
+
+    await pushToSdk();
+
+    expect(fs.readdirSync(state.sdkLink)).toEqual(["MasterMod"]);
+  });
+
+  it("migrates a legacy single mod/sdk symlink without touching the kit folder", async () => {
+    writeRaw("GameLite/GameData/Foo_patch_MasterMod.cfg");
+    writeRaw("_STALKER2/Foo.uasset");
+    resolveTargets();
+    const assets = target("assets", "MasterMod").modFolder;
+    const kept = path.join(assets, "Content", "Keep.uasset");
+    fs.mkdirSync(path.dirname(kept), { recursive: true });
+    fs.writeFileSync(kept, "keep");
+    fs.symlinkSync(assets, state.sdkLink);
+
+    await pushToSdk();
+
+    expect(fs.lstatSync(state.sdkLink).isDirectory()).toBe(true);
+    expect(fs.readdirSync(state.sdkLink).sort()).toEqual(["MasterMod", "MasterModCfg"]);
+    expect(fs.readFileSync(kept, "utf8")).toBe("keep");
   });
 });

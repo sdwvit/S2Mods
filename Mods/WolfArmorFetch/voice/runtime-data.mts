@@ -26,7 +26,7 @@ const TEMPLATE = path.join(ROOT, "../../src/localization/fixtures/dialog-runtime
 const FACE_TEMPLATE = path.join(ROOT, "../../src/localization/fixtures/dialog-runtime-faceanimation.uasset");
 const FACE = process.argv.includes("--face");
 const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
-const OUTS = ["raw/Stalker2/Content", "sdk/Content"].map((d) => path.join(ROOT, d)).filter((d) => existsSync(d)); // the Content root
+const OUTS = ["raw/Stalker2/Content", "sdk/WolfArmorFetch/Content"].map((d) => path.join(ROOT, d)).filter((d) => existsSync(d)); // the Content root
 const only = new RegExp(args[0] ?? "");
 const EVENTS = `/${MOD}/_STALKER2/Audio/WwiseAudio/Events/Voiceover/Hubs/VO_${MOD}`;
 

@@ -21,7 +21,7 @@ const BANKS = path.join(ROOT, "wwise/GeneratedSoundBanks/Windows/Event/English(U
 const REL = `_STALKER2/Audio/WwiseAudio/Events/Voiceover/Hubs/VO_${MOD}`;
 const only = new RegExp(process.argv[2] ?? "");
 
-const contents = [path.join(ROOT, "raw/Stalker2/Content"), path.join(ROOT, "sdk/Content")].filter((d) => existsSync(d));
+const contents = [path.join(ROOT, "raw/Stalker2/Content"), path.join(ROOT, "sdk/WolfArmorFetch/Content")].filter((d) => existsSync(d));
 let n = 0;
 for (const file of readdirSync(BANKS).filter((f) => f.endsWith(".json") && only.test(f))) {
   const event = JSON.parse(readFileSync(path.join(BANKS, file), "utf8")).SoundBanksInfo.SoundBanks[0].Events[0];

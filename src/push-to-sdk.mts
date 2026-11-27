@@ -10,9 +10,10 @@ import {
   sdkModTargetFor,
   sdkModTargets,
 } from "./mod-meta-paths.mts";
-import { mkdirSync, cpSync, existsSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, cpSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { createMod } from "./cook.mts";
 import { recursiveCfgFind } from "./recursive-cfg-find.mts";
+import { linkSdkHalves } from "./sdk-link.mts";
 import { withSdkMutationLock } from "./sdk-mutation-lock.mts";
 import { installModWwiseBanks, installModWwiseProject } from "./mod-wwise.mts";
 
@@ -31,7 +32,7 @@ export async function pushToSdk() {
     logger.log(`Pushing raw mod from ${sourcePath} to ${destinationPath}...`);
     // Create every SDK mod this repo mod is built as, not just the push destination: for a split
     // mod the assets half is where the Mod Editor authors .uassets, and it has to exist (and be
-    // what the `sdk` symlink points at) before anyone can open it there. Only the missing ones -
+    // linked from `sdk/`) before anyone can open it there. Only the missing ones -
     // GSCCreatePlainMod on an existing mod folder is not something to run for nothing.
     for (const t of await sdkModTargets) {
       if (!existsSync(t.modFolder)) {
@@ -50,11 +51,10 @@ export async function pushToSdk() {
       console.error(`No files found in source path: ${sourcePath}`);
       return;
     }
-    // The `sdk` symlink points at the half that carries the mod's own SDK name, so opening it in
-    // the Mod Editor still lands on the assets the editor is used for.
-    if (!existsSync(modFolderSdkLink)) {
-      symlinkSync((await primarySdkModTarget).modFolder, modFolderSdkLink);
-    }
+    // `sdk/` holds one link per kit half (`sdk/<Name>`, `sdk/<Name>Cfg`), so both are reachable
+    // from the repo; a legacy single `sdk` symlink is migrated in place.
+    const primary = await primarySdkModTarget;
+    linkSdkHalves(modFolderSdkLink, path.dirname(primary.modFolder), primary.name);
     // Clear stale cfgs out of EVERY target, not just the destination: a split mod used to keep
     // its cfgs inside the assets SDK mod, and leftovers there would be packed into the assets
     // pak as well and shadow the cfg half's copy. This is also the migration step for the mods

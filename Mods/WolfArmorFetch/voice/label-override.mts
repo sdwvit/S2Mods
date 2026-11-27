@@ -16,9 +16,9 @@ const MOD = "WolfArmorFetch";
 const ROOT = path.join(import.meta.dirname, "..");
 const LABEL = "Stalker2/Content/_Stalker_2/maps/_Stalker2_WorldMap/QuestObjects/PAK_Quest_BaseGame.uasset";
 const PAK = path.join(process.env.SDK_PATH!, "Stalker2/Content/Paks/WorldMap-WindowsModEditor.pak");
-const contents = [path.join(ROOT, "raw/Stalker2/Content"), path.join(ROOT, "sdk/Content")].filter((d) => existsSync(d));
+const contents = [path.join(ROOT, "raw/Stalker2/Content"), path.join(ROOT, "sdk/WolfArmorFetch/Content")].filter((d) => existsSync(d));
 
-const sdkContent = path.join(ROOT, "sdk/Content");
+const sdkContent = path.join(ROOT, "sdk/WolfArmorFetch/Content");
 const paths = readdirSync(sdkContent)
   .filter((f) => /^WolfArmorFetch_.*_(Voiceover|FaceAnimation)\.uasset$/.test(f))
   .map((f) => f.slice(0, -".uasset".length))

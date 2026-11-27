@@ -163,7 +163,7 @@ identity, and writes the result to two places:
 
 - `raw/Stalker2/Content/<ModName>-Localization<N>.uasset` - the committed artifact, and what a
   no-SDK checkout packs.
-- the SDK mod's `Content/` (through the mod's `sdk` symlink), which is where the cook picks it up.
+- the SDK mod's `Content/` (through the mod's `sdk/<SdkModName>` link), which is where the cook picks it up.
   The template is this copy when the symlink is live, because it is the one the Mod Editor created.
 
 Both copies are byte-identical afterwards, so `pull-assets` (which copies the SDK folder over
@@ -178,7 +178,7 @@ listed in `NewPackages.txt` and cooked.
 
 A mod's **first** localization asset needs no trip through the Mod Editor either.
 `writeModLocalization` derives the package name from where the asset lives -
-`/<SdkModName>/<AssetName>`, with `<SdkModName>` read off the mod's `sdk` symlink so a
+`/<SdkModName>/<AssetName>`, with `<SdkModName>` read off the mod's `sdk/<SdkModName>` link so a
 `sdkModNameOverride` still works - and mints the package from
 `src/localization/fixtures/empty-localization.uasset` via `renameLocalizationPackage`. It also
 repairs the package name of an asset whose name no longer matches its path (the old advice was to
