@@ -1,0 +1,92 @@
+{
+  "English": {
+    "reputation": "Reputation",
+    "Scientists": "Scientists",
+    "Neutrals": "Lone Stalkers"
+  },
+  "Ukrainian": {
+    "reputation": "Репутація",
+    "Scientists": "Учені",
+    "Neutrals": "Вільні сталкери"
+  },
+  "German": {
+    "reputation": "Ruf",
+    "Scientists": "Wissenschaftler",
+    "Neutrals": "Einzelgänger"
+  },
+  "French": {
+    "reputation": "Réputation",
+    "Scientists": "Scientifiques",
+    "Neutrals": "Stalkers solitaires"
+  },
+  "SpanishEuropean": {
+    "reputation": "Reputación",
+    "Scientists": "Científicos",
+    "Neutrals": "Stalkers solitarios"
+  },
+  "Italian": {
+    "reputation": "Reputazione",
+    "Scientists": "Scienziati",
+    "Neutrals": "Stalker indipendenti"
+  },
+  "Polish": {
+    "reputation": "Reputacja",
+    "Scientists": "Naukowcy",
+    "Neutrals": "Samotni stalkerzy"
+  },
+  "Czech": {
+    "reputation": "Reputace",
+    "Scientists": "Vědci",
+    "Neutrals": "Osamělí stalkeři"
+  },
+  "Turkish": {
+    "reputation": "Saygınlık",
+    "Scientists": "Bilim İnsanları",
+    "Neutrals": "Yalnız Stalkerlar"
+  },
+  "Serbian": {
+    "reputation": "Углед",
+    "Scientists": "Научници",
+    "Neutrals": "Слободни сталкери"
+  },
+  "PortugalBrazilian": {
+    "reputation": "Reputação",
+    "Scientists": "Cientistas",
+    "Neutrals": "Stalkers solitários"
+  },
+  "SpanishLatinoAmerican": {
+    "reputation": "Reputación",
+    "Scientists": "Científicos",
+    "Neutrals": "Stalkers solitarios"
+  },
+  "Arabic": {
+    "reputation": "السمعة",
+    "Scientists": "العلماء",
+    "Neutrals": "ستالكر منعزلون"
+  },
+  "ChineseSimplified": {
+    "reputation": "声望",
+    "Scientists": "科学家",
+    "Neutrals": "独狼潜行者"
+  },
+  "ChineseTraditional": {
+    "reputation": "名聲",
+    "Scientists": "科學家",
+    "Neutrals": "單獨的潛行者"
+  },
+  "Japanese": {
+    "reputation": "評判",
+    "Scientists": "科学者",
+    "Neutrals": "単独のストーカー"
+  },
+  "Korean": {
+    "reputation": "명성",
+    "Scientists": "과학자",
+    "Neutrals": "로너 스토커"
+  },
+  "Russian": {
+    "reputation": "Репутация",
+    "Scientists": "Учёные",
+    "Neutrals": "Вольные сталкеры"
+  }
+}
