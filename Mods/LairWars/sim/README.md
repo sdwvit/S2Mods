@@ -7,6 +7,7 @@ and culling, over game days. It reads the current LairWars build, so it follows 
 # from the S2Mods root
 node Mods/LairWars/sim/run.mts --days 10 --rank 1 --seed 1 --runs 1    # rank 0 Newbie .. 3 Master; rules in rules.mts
 node Mods/LairWars/sim/calibrate.mts --seeds 3 --min-hours 0.4 --dir <session_logs>
+node Mods/LairWars/sim/calibrate.mts --since 2026-11-23 --min-hours 0.1 [--fitted-only]   # jsonl.gz recordings, current build
 ```
 
 A 10-day run takes about 10 s (2.5 s of it is reading the built 39 MB lair cfg).
@@ -32,6 +33,28 @@ the code that picks victims hasn't been found in the exe yet.
 - `simulate.mts`: the engine. `run.mts`: the report.
 - `recording.mts` and `calibrate.mts`: replay the start of Living Zone Tracker recordings (`session_logs/*.zip`) and
   compare.
+
+## Calibration (2026-11-27, 1,334-lair build)
+
+16 segments of the jsonl.gz recordings from 11-23..11-27 (cut at save loads, 5.04 h; 14 from one save at game days
+19-22, 2 from a new game): 898 captures/h (one 0.1 h segment of the new game has 734 of them; 768/h without it),
+median 1 holder right after a capture. Most lairs that empty hold 1 unit just before, and the same group refills them
+after ~590 s (partial refill cooldown 600 s). Militaries hold 205 of 1,334 lairs (1,650 of ~4,100 units) on days
+19-22, flat over the week: they take 27/h and lose 19/h. Monolith holds 29 and does not expand (took 2, lost 30).
+Earlier recordings show the growth: Militaries 18 at the start, ~105 by day 2, ~160 by day 8, ~175 by day 13.
+
+- `factionChance` 0.15 (perFaction): 909/h vanilla combat, 919/h ttk. perLair can't match: at the same capture rate
+  Militaries take 6x more than recorded.
+- Replaying the recordings (minutes to an hour) can't tell vanilla combat from ttk. Fresh 20-day runs can: vanilla
+  gives Militaries 18 -> 301, ttk 18 -> 5. The game's ~200 fits vanilla, so the offline-combat-ttk patch looks
+  inactive in these sessions.
+- Still off: the sim takes too much for Militaries in replays (56/h vs 27/h), Monolith grows to ~330 lairs in fresh
+  runs (29 and flat in game), and snorks die out (178 -> 3; ~130 in game). `targetDistancePower` (1-3) and
+  `targetPool` (4-30) change little.
+- `relationRules.reverseAttacks` (world.mts) / `run.mts --no-reverse`: the attacks back on Militaries (Bandits,
+  Neutrals, Mercenaries, Spark), added 2026-11-27. Replaying the recordings with them: Militaries lose 34.5/h instead
+  of 25.5/h. Fresh 20-day runs (vanilla combat, 2 seeds): Militaries end with 11 lairs instead of 301; Bandits
+  (181) and Neutrals (155) grow instead.
 
 ## Calibration (2026-11-14)
 

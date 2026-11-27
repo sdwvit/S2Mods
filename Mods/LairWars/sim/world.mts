@@ -180,6 +180,12 @@ async function loadSizes() {
   return { capacity, minSum, startTiming, missing };
 }
 
+/**
+ * Switch for the attacks back on Militaries and Noon (Bandits, Neutrals, Mercenaries, Spark -> Militaries), added
+ * 2026-11-27. Recordings made before that were played without them: set `reverseAttacks = false` to replay them.
+ */
+export const relationRules = { reverseAttacks: true };
+
 /** Faction parents and AttackLairRestrictions from vanilla RelationPrototypes.cfg, plus the attacks LairWars adds. */
 export async function loadRelations() {
   const [def] = (await readFileAndGetStructs<Struct>("RelationPrototypes.cfg")).filter(
@@ -197,7 +203,14 @@ export async function loadRelations() {
     named.add(a).add(d);
     if (String(v) === "true") attack.add(`${a}->${d}`);
   }
-  for (const [a, ds] of Object.entries(addedLairAttacks(def))) for (const d of ds) named.add(a).add(d), attack.add(`${a}->${d}`);
+  /** Attacks LairWars adds for a faction vanilla already lists (the attacks back on Militaries and Noon). */
+  const reverseOnly = new Set<string>();
+  const listed = new Set([...attack].map((k) => k.split("->")[0]));
+  for (const [a, ds] of Object.entries(addedLairAttacks(def)))
+    for (const d of ds) {
+      if (listed.has(a)) reverseOnly.add(`${a}->${d}`);
+      named.add(a).add(d), attack.add(`${a}->${d}`);
+    }
   const ancestors = (f: string) => {
     const out: string[] = [];
     for (let x: string | undefined = f; x && out.length < 10; x = parent[x]) out.push(x);
@@ -206,8 +219,11 @@ export async function loadRelations() {
   /** Name the restriction table uses for a faction: itself or its nearest ancestor that the table names. */
   const policyName = (f: string) => ancestors(f).find((x) => named.has(x)) ?? f;
   /** May a squad of `a` move into a lair `d` holds (a fight)? Same faction never. */
-  const mayAttack = (a: string, d: string) =>
-    a !== d && attack.has(`${policyName(a)}->${policyName(d)}`);
+  const mayAttack = (a: string, d: string) => {
+    if (a === d) return false;
+    const key = `${policyName(a)}->${policyName(d)}`;
+    return attack.has(key) && (relationRules.reverseAttacks || !reverseOnly.has(key));
+  };
   const ROOTS = new Set(["", "Humanoid", "FreeStalkers", "Army", "Mutant"]);
   /** Faction group shown to the player (as the tracker does): climb until the parent is a root. */
   const group = (f: string) => {

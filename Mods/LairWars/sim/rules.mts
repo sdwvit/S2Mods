@@ -69,8 +69,9 @@ export const assumed = {
   // fitted: 0.0003 per 5 s check matches 16.8 captures/h over 8 recordings (calibrate.mts, 2026-11-14)
   expansionChance: 0.0003,
   expansionsPerCheck: 1,
-  // fitted: 0.0035 per 5 s check gives ~17 captures/h over the 8 recordings (16.8 recorded; calibrate.mts, 2026-11-14)
-  factionChance: 0.0035,
+  // fitted: 0.15 per 5 s check gives 919 captures/h over 16 jsonl recordings of 11-23..11-27 (898 recorded; calibrate.mts
+  // --since 2026-11-23, combat ttk). The 447-lair builds of 11-09..11-13 fitted 0.0035 (16.8/h).
+  factionChance: 0.15,
   /** Inhabitants a lair keeps at home when a squad forms. The mod's design says home is never left empty. */
   keepHome: 1,
   /** A squad that finds no target: its members' need drops back to the start value. */

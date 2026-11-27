@@ -22,6 +22,7 @@ const { values } = parseArgs({
     "bases-per-region": { type: "boolean" },
     buff: { type: "string" },
     "captured-refill": { type: "string" },
+    "no-reverse": { type: "boolean" },
     help: { type: "boolean", short: "h" },
   },
 });
@@ -36,6 +37,7 @@ if (values.help) {
   --s4-solo   what-if: S4 species (deer, pseudogiant, chimera) expand one unit at a time
   --s4-safe   what-if: lairs that start with an S4 species can't be captured
   --captured-share X   what-if: a holder outside its starting lair gets X of the capacity roll (e.g. 0.5)
+  --no-reverse  without the attacks back on Militaries (Bandits, Neutrals, Mercenaries, Spark), as before 2026-11-27
   --captured-refill M  what-if: refill cooldowns for a holder outside its starting lair are M times longer (e.g. 3)
   --bases X   what-if: every faction keeps max(1, X x its lairs) uncapturable bases (0 = one each)
   --bases-per-region  what-if: one uncapturable base per faction in each region it starts in
@@ -50,7 +52,8 @@ Rules (assumed and from the mod) live in rules.mts.`);
   process.exit(0);
 }
 // loaded after --help: these imports scan the game cfgs
-const { loadWorld } = await import("./world.mts");
+const { loadWorld, relationRules } = await import("./world.mts");
+if (values["no-reverse"]) relationRules.reverseAttacks = false;
 const { simulate } = await import("./simulate.mts");
 const { assumed } = await import("./rules.mts");
 const DAYS = Number(values.days);
