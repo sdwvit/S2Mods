@@ -24,7 +24,7 @@ Every faction and mutant species can spread across the Zone and take over other 
 [*] Squads can leave with just one member. Large mutants—chimeras, pseudogiants, controllers, burers and poltergeists—travel alone or in groups of two or three. Other mutants and humans travel in groups of up to four, and zombies up to five.
 [*] Moving into an occupied lair always starts a fight. The Zone also checks for new moves much more often.
 [*] Factions and mutants keep pushing after taking a lair. They won't settle down to defend their territory, so one side can eventually take over the Zone.
-[*] Any lair outside the hubs and off the rooftops can be captured by any faction or mutant species, regardless of location. The Depot bandit camp and the Flea Market, held by loners, can't be captured.
+[*] Any lair outside the hubs and off the rooftops can be captured by any faction or mutant species, regardless of location. The Depot bandit camp and the Flea Market, held by loners, can't be captured. Every faction and mutant species also keeps a few lairs near the edge of the Zone that can't be captured. [url=https://docs.google.com/spreadsheets/d/1ta-mm9LMkd002oWlx23KYZiKTfYqIa42X7EZKJ2fHgA]List of lairs that can't be captured[/url].
 [*] Each time your rank increases, every lair goes up a tier, with tougher inhabitants and better gear.
 [*] Regions also have a minimum tier. Each lair uses your rank or the region's minimum, whichever is higher, regardless of who holds it:
 [list]
@@ -55,7 +55,7 @@ Same as the main file, with these differences:
 
 Guard posts and rat nests are unchanged. Install only one version.
 `,
-  changenote: "Monolith fighters from lairs can be killed again, lairs never roll a size too small to send out a squad and still hold their ground, rooftop lairs, the Depot bandit camp and the loners' Flea Market can no longer be captured, the Flea Market keeps its vanilla crowd size, the Depot bandits now expand, IPSF hands some of its captured lairs to nearby factions, lairs refill three times slower, dead bodies stay in the world much longer, and factions the Military attacks can now attack Military lairs back.",
+  changenote: "Monolith fighters from lairs can be killed again, lairs never roll a size too small to send out a squad and still hold their ground, rooftop lairs, the Depot bandit camp and the loners' Flea Market can no longer be captured, the Flea Market keeps its vanilla crowd size, the Depot bandits now expand, IPSF hands some of its captured lairs to nearby factions, lairs refill three times slower, dead bodies stay in the world much longer, factions the Military attacks can now attack Military lairs back, and every faction and mutant species keeps a few lairs near the edge of the Zone that can't be captured.",
   structTransformers: [
     transformNPCNeedsPresetPrototypes,
     transformGenericLairPrototypes,

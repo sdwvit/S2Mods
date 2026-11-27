@@ -1,5 +1,6 @@
 import { Struct, type SpawnActorPrototype } from "s2cfgtojson";
 import { hubLairs, isGuardLairPrototype, lairActorFiles } from "./hubLairs.mts";
+import { BASE_LAIRS } from "./baseLairs.mts";
 import { lairsBySID } from "./lairTiers.mts";
 import { mutantLairActors } from "./mutantLairs.mts";
 import { mutantLairPrototypes, regionLairPrototype } from "./regionTiers.mts";
@@ -8,7 +9,7 @@ import { mutantLairPrototypes, regionLairPrototype } from "./regionTiers.mts";
  * Every lair on the map:
  * - can be captured (vanilla: 124 of 393, the IPSF posts and resting camps are false), except hub lairs
  *   (`hubLairs.mts`: the guards and the residents' camps inside a hub), which keep vanilla's flag, and
- *   rooftop lairs (ROOFTOP_LAIRS), which can't be captured;
+ *   rooftop lairs (ROOFTOP_LAIRS) and faction bases (baseLairs.mts), which can't be captured;
  * - for lairs with tiers (`lairs` in lairTiers.mts): spawns at every player rank (vanilla bands such as
  *   Master-only are opened up; the rank blocks of the lair prototype do the scaling), is switched on when
  *   vanilla leaves it off and no quest switches it on, and uses its spawn-pool variant prototype when it has one;
@@ -24,10 +25,11 @@ import { mutantLairPrototypes, regionLairPrototype } from "./regionTiers.mts";
  * Version 7 switches on the Depot bandit lair (DEPOT_BANDITS).
  * Version 8 locks the Flea Market lair to loners (FLEA_MARKET).
  * Version 9 gives the Flea Market back its own vanilla PossibleInhabitantFactions (vanilla size).
+ * Version 10 locks the faction bases (baseLairs.mts).
  *
  * The first call also adds the new mutant lairs (mutantLairs.mts) to the file it patches.
  */
-const APPLIED_MOD_VERSION = 9;
+const APPLIED_MOD_VERSION = 10;
 
 /**
  * Lairs on a roof or a tall structure outside Pripyat, which mutants can't reach: they can't be captured.
@@ -98,7 +100,9 @@ function patchLair(struct: SpawnActorPrototype) {
   }
   const sid = struct.__internal__.rawName;
   if (LOCKED_LAIRS[sid]) fork.InitialInhabitantFaction = LOCKED_LAIRS[sid];
-  if (ROOFTOP_LAIRS.has(sid) || LOCKED_LAIRS[sid]) fork.CanBeCaptured = false;
+  if (ROOFTOP_LAIRS.has(sid) || LOCKED_LAIRS[sid] || BASE_LAIRS.has(sid)) fork.CanBeCaptured = false;
+  // a base must be on: 69F0639D (Militaries, Cordon) is off in vanilla with no quest to switch it on
+  if (BASE_LAIRS.has(sid)) fork.ActiveLair = true;
   else if (!hubLairs.has(sid)) fork.CanBeCaptured = true;
   fork.NodePrototypeAppliedMods = new Struct({
     __internal__: { bpatch: true },

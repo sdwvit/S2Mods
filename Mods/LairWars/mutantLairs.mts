@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import type { SpawnActorPrototype } from "s2cfgtojson";
 import { lairGuid, lairSpawner, triggerVolume } from "../../src/lair-actors.mts";
+import { BASE_ADDED_LAIRS } from "./baseLairs.mts";
 
 /**
  * Mutant lairs the mod adds to the map (`mutantLairs.json`): owner lair prototype, its faction and the position in
@@ -71,6 +72,16 @@ import { lairGuid, lairSpawner, triggerVolume } from "../../src/lair-actors.mts"
  *   faction (Freedom, Duty, Bandits, Mercenaries, at most 9 each, within 1.5 km of a lair it held). Their seeds got a
  *   `_<Faction>` suffix: a new SID is a new lair to a save, so it starts with its new owner (same-SID respawns keep
  *   the saved owner).
+ * - 2026-11-27: the snork lair at 1650, 3337 m (Red Forest, SID 9FCFBC0E...) went to rats as an uncapturable rat
+ *   base (baseLairs.mts); its seed got a `_Rat` suffix for the same reason. The tushkan lair at 4161, 6524 m
+ *   (Cordon, SID 9DAADF94...) went to the Militaries as an uncapturable base, seed suffix `_Militaries`.
+ *   The zombie lair at 4421, 4883 m (Garbage, SID 300C399E...) and the snork lair at 2858, 4363 m (Rostok,
+ *   SID 67FAFD79...) went to Spark the same way, suffix `_Spark`.
+ * - 2026-11-27: a Spark lair at the Yaniv bunker, 1946, 2844 m (SmallLivingSpace, capturable), 17 m from vanilla's
+ *   Spark bunker lair 465126B7, which stays off until main quest E12_MQ01_P switches it on. Spawner at the vanilla
+ *   lair's height (884 cm).
+ * - 2026-11-27: the boar lair at 3225, 3291 m (Iron Forest, SID 4A0551B2...) was out of reach: moved 128 m north to
+ *   3168, 3405 m, ground level, where online NPCs stood in the tracker recordings. Same seed, same SID.
  *
  * Each lair becomes three cfg-only spawn actors shaped like a median vanilla mutant lair: the lair spawner, a core
  * volume (where it spawns) and a territory volume. SIDs come from `seed`: the lair's owner and position when it was
@@ -85,8 +96,12 @@ type MutantLair = { owner: string; faction: string; x: number; y: number; z: num
  * stale species. Version 1: region prototypes and species by region (saves from before had no version).
  * Version 2: half the pseudodog and bayun lairs changed species.
  * Version 3: 170 R3/R4 snork lairs became S1, pseudodogs and bayuns.
+ * Version 4: the faction bases (baseLairs.mts) can't be captured.
+ * Version 5: a Red Forest snork lair became an uncapturable rat lair, a Cordon tushkan lair a military one,
+ * a Garbage zombie lair and a Rostok snork lair Spark ones; a new Spark lair at the Yaniv bunker.
+ * Version 6: an unreachable Iron Forest boar lair moved.
  */
-const ADDED_LAIR_VERSION = 3;
+const ADDED_LAIR_VERSION = 6;
 
 /** Median vanilla mutant lair: spawner about 7 m over the ground, core volume just above it. */
 const LAIR_ABOVE_GROUND = 700;
@@ -109,6 +124,7 @@ export function mutantLairActors(prototypes: string[]): SpawnActorPrototype[] {
       territory,
       mod: "LairWars",
       version: ADDED_LAIR_VERSION,
+      canBeCaptured: !BASE_ADDED_LAIRS.has(seed),
     });
     return [spawner, triggerVolume(core, x, y, z + CORE.above, CORE.scale), triggerVolume(territory, x, y, z + TERRITORY.above, TERRITORY.scale)];
   });
