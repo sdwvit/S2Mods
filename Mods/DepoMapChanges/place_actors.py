@@ -23,4 +23,4 @@ for cls_path, label, loc, rot in ACTORS:
     unreal.log("PLACED %s at %s rot %s pkg %s" % (label, a.get_actor_location(), a.get_actor_rotation(),
                                                    a.get_package().get_name()))
 # The logged package must start with /DepoMapChanges/__ExternalActors__/ContentBundle/. If it starts with /Game/,
-# the actor went into GSC's level: delete it (Ctrl+Z) and do NOT save.
+# the actor went into GSC's level instead of this mod's bundle.
