@@ -2,7 +2,14 @@ import { Struct } from "s2cfgtojson";
 import type { TradePrototype } from "s2cfgtojson";
 
 import type { StructTransformer } from "../../src/meta-type.mts";
-import { bartendersTradePrototypes, generalTradersTradePrototypes, medicsTradePrototypes, technicianTradePrototypes } from "../../src/consts.mts";
+import {
+  bartendersTradePrototypes,
+  depotTraderTradePrototypes,
+  fleaMarketTradePrototypes,
+  generalTradersTradePrototypes,
+  medicsTradePrototypes,
+  technicianTradePrototypes,
+} from "../../src/consts.mts";
 import { precision } from "../../src/precision.mts";
 import { semiRandom } from "../../src/semi-random.mts";
 
@@ -115,6 +122,25 @@ export function buildTradeGeneratorLimitations(structSID: string): string[] {
         "EItemType::Consumable",
         "EItemType::Detector",
         "EItemType::Grenade",
+        "EItemType::Other",
+        "EItemType::NightVisionGoggles",
+        "EItemType::Binoculars",
+      ],
+    );
+  }
+
+  // The Flea Market trader is a junk dealer: food, meds, attachments and gadgets.
+  if (fleaMarketTradePrototypes.has(structSID)) {
+    limitations.push(...["EItemType::Armor", "EItemType::Artifact", "EItemType::Weapon", "EItemType::Ammo", "EItemType::Grenade"]);
+  }
+
+  // The Depot trader is a bandit fence: guns, armor, ammo, grenades and artifacts.
+  if (depotTraderTradePrototypes.has(structSID)) {
+    limitations.push(
+      ...[
+        "EItemType::Attach",
+        "EItemType::Consumable",
+        "EItemType::Detector",
         "EItemType::Other",
         "EItemType::NightVisionGoggles",
         "EItemType::Binoculars",
