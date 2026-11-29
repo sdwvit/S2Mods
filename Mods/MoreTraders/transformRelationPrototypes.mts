@@ -5,7 +5,7 @@ import type { StructTransformer } from "../../src/meta-type.mts";
 /**
  * Relations this mod sets (`Default.Relations`, "A<->B"; Friend is 201 and up, vanilla's own-faction value is 600).
  * The Depot bandits (DepoBandits, a Bandits subfaction that inherits Bandits<->Neutrals = -800) are friends with
- * loners, so loners can use the Depot crew: the trader and technician (crew.mts) and MoreGuidesDestinations' guide.
+ * loners, so loners can use the Depot crew: the trader and technician (crew.mts) and the Depot guide (guides.mts).
  */
 const RELATIONS: Record<string, number> = { "DepoBandits<->Neutrals": 600 };
 
