@@ -59,6 +59,10 @@ export type LairSpawnerOptions = {
   version: number;
   canBeCaptured?: boolean;
   canAttack?: boolean;
+  /** How far units may roam from the spawner; vanilla A-Life lairs 600 m, guard posts 12-80 m. */
+  restrictionRadius?: number;
+  /** False: the lair starts switched off (a quest ToggleLairActivity switches it on). */
+  active?: boolean;
 };
 
 /** An active A-Life lair spawner that spawns in its core volume, at every player rank. */
@@ -74,14 +78,14 @@ export const lairSpawner = (sid: string, x: number, y: number, z: number, o: Lai
     CanAttack: o.canAttack ?? true,
     CanDefend: true,
     InitialInhabitantFaction: o.faction,
-    ActiveLair: true,
+    ActiveLair: o.active ?? true,
     AllowSpawnInShelter: false,
     LairPreferredSpawnType: "ELairPreferredSpawnType::CoreVolume",
     Volumes: new Struct({
       LairCoreVolumes: listStruct([o.core]),
       LairTerritoryVolumes: listStruct([o.territory]),
     }),
-    RestrictionRadius: 60000,
+    RestrictionRadius: o.restrictionRadius ?? 60000,
     bRestrictorVolumeEnabled: false,
     MaxSpawnRank: "ERank::Master",
     MinSpawnRank: "ERank::Newbie",

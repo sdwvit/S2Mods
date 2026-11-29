@@ -33,12 +33,16 @@ export type OneUnitLair = {
    * GUID, which a lair unit lacks). The unit keeps its services and quest protection.
    */
   placed?: boolean;
+  /** Off until a quest switches it on (MoreTraders' Depot trader, once Chernozem is dead). */
+  inactive?: boolean;
 };
 
 /** Spawner just above the floor; a core volume about one person wide around the spot; a small territory. */
 const SPAWNER_ABOVE_FLOOR = 100;
 const CORE = { above: 100, scale: [150, 150, 200] };
 const TERRITORY = { above: 200, scale: [1500, 1500, 400] };
+/** A guard post's leash (vanilla guard lairs: 12-80 m): with an A-Life lair's 600 m the unit roams off and the lair respawns him. */
+const RESTRICTION_RADIUS = 3000;
 
 /**
  * `guidMod` seeds the spawner and volume GUIDs and marks the spawners' version: keep it fixed once shipped or played,
@@ -67,9 +71,14 @@ export function oneUnitLairs(guidMod: string, version: number, lairs: OneUnitLai
       unit.__internal__.bpatch = false;
       unit.SID = lair.unit;
       unit.Faction = lair.faction;
-      // No quest uses lair units and their lair respawns them, so off-screen A-Life fights may kill them;
-      // QuestNPCBase's UnkillableByALife protects the real quest NPCs, which the main quest needs alive.
-      if (!lair.placed) unit.UnkillableByALife = false;
+      // Immortal (user, 2026-11-28): a unit killed or lost off his spot made the lair spawn another, which left two
+      // technicians and two traders. UnkillableByALife covers offline fights, IgnoreDamageType online damage (as
+      // the Invulnerable flag quest Spawn nodes set).
+      unit.UnkillableByALife = true;
+      unit.IgnoreDamageType = "EIgnoreDamageType::Invulnerable";
+      // Stays on his spot through emissions (user, 2026-11-29: the Depot guide ran into a nearby tunnel and stayed
+      // there). He can't be hurt anyway; vanilla sets this on Richter.
+      unit.IgnoreEmission = true;
       unit.NPCPrototypeSID = lair.npc;
       if (!lair.retired) Object.assign(unit, fields);
       return unit;
@@ -122,6 +131,8 @@ export function oneUnitLairs(guidMod: string, version: number, lairs: OneUnitLai
             version,
             canBeCaptured: false,
             canAttack: false,
+            restrictionRadius: RESTRICTION_RADIUS,
+            active: !l.inactive,
           }),
           triggerVolume(core, x, y, z + CORE.above, CORE.scale),
           triggerVolume(territory, x, y, z + TERRITORY.above, TERRITORY.scale),

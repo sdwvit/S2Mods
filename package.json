@@ -34,6 +34,7 @@
     "create-mod": "node ./src/create-mod.mts",
     "create-git-branches": "node ./src/gitbranches/create-git-branches.mts",
     "savefiles": "node ./src/savefiles/s2sav.mts",
+    "e2e": "node ./src/e2e/run.mts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

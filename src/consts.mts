@@ -337,6 +337,12 @@ export const generalTradersTradePrototypes = new Set([
   "SelmaTrader_TradePrototype",
 ]);
 
+/** MoreTraders' Flea Market trader (random stock; the SID keeps the mod it was first built in). */
+export const fleaMarketTradePrototypes = new Set(["SpecialistMerchants_RandomTrader_TradePrototype"]);
+
+/** MoreTraders' Depot traders, Chernozem and his replacement (random stock). */
+export const depotTraderTradePrototypes = new Set(["SpecialistMerchants_DepotTrader_TradePrototype"]);
+
 export const bartendersTradePrototypes = new Set([
   "Bartender_Zalesie_TradePrototype",
   "Bartender_ChemicalPlant_TradePrototype",

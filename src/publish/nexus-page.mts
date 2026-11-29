@@ -216,7 +216,7 @@ async function connectToUserChrome() {
   }
   const [port, wsPath] = fs.readFileSync(portFile, "utf8").trim().split("\n");
   logger.log("Connecting to your Chrome; accept its remote debugging prompt if it asks.");
-  return chromium.connectOverCDP(`ws://127.0.0.1:${port}${wsPath}`);
+  return chromium.connectOverCDP(`ws://127.0.0.1:${port}${wsPath}`, { timeout: 300_000 });
 }
 
 const browser = await connectToUserChrome();

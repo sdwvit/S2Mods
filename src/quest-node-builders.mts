@@ -51,16 +51,16 @@ export const despawn = (node: NodeFactory, SID: string, launchers: Launch, guid:
   });
 
 /** Stay at a contextual-action spot, shaped like vanilla E03_MQ01_SetAIBehavior_BP_NPC_DepoBandit_Stealth_BogdanMehanik. */
-export const stayAt = (node: NodeFactory, SID: string, launchers: Launch, guid: string, spot: string) =>
+export const stayAt = (node: NodeFactory, SID: string, launchers: Launch, guid: string, spot: string, ignoreEmission = false) =>
   node(SID, {
-    NodePrototypeVersion: 2,
+    NodePrototypeVersion: ignoreEmission ? 3 : 2,
     NodeType: "EQuestNodeType::SetAIBehavior",
     Launchers: getLaunchers(launchers),
     TargetQuestGuid: guid,
     GoalPriority: "EGoalPriority::HigherThanALife",
     IgnoreRadiationFeilds: false,
     IgnoreAnomalyFields: false,
-    IgnoreEmission: false,
+    IgnoreEmission: ignoreEmission,
     IgnoreCombat: false,
     IgnoreThreat: false,
     ReactOnApproachWithWeapon: false,
@@ -87,6 +87,102 @@ export const ensure = (node: NodeFactory, prefix: string, key: string, start: st
   const check = ifCreated(node, `${prefix}_If_${key}Created`, [start], guid);
   return [check, spawn(node, `${prefix}_Spawn_${key}`, [{ SID: check.SID, Name: "False" }], guid, invulnerable)];
 };
+
+/**
+ * A fixed NPC (spawn actor `guid`, spawns.mts npcActor) kept at contextual-action spot `spot`, wired as vanilla
+ * Skadovsk_Hub wires Chervonets: an OnModelCreate event and a settle delay after `start` both launch his stay goal.
+ * The event node is not Repeatable (it stays active and fires on every model creation, as vanilla's); the settle
+ * delay launches the goal once per load, for a model that already exists. The goal ignores emissions (2026-11-29: the
+ * Depot guide sheltered in a tunnel and stayed there).
+ *
+ * He is spawned once per save (non-Repeatable If on IsCreated, then Spawn), invulnerable. The first build's
+ * Repeatable If/Spawn re-ran on every quest update and spawned a new copy whenever he read as not created (offline),
+ * leaving goal-less copies wandering (three Flea Market traders, 2026-11-29); it stays defined, launched from `unused`.
+ * Node names: `<prefix>_OnCreate`, `_If_<key>CreatedOnce`, `_SpawnOnce_<key>`, `_Settle`, `_Stay`; retired
+ * `_If_<key>Created`, `_Spawn_<key>`. `goalLaunchers` launch further per-model nodes (a guide's travel topic).
+ */
+/** How far a fixed NPC may stray before the load check teleports him home (cm). */
+const STRAY_LIMIT = 1500;
+
+export function placedNpc(
+  node: NodeFactory,
+  hostQuest: string,
+  prefix: string,
+  key: string,
+  start: string,
+  guid: string,
+  spot: string,
+  unused: string,
+  home: { pos: { x: number; y: number; z: number }; yaw: number },
+) {
+  const once = questNode(hostQuest, false);
+  const created = once(`${prefix}_OnCreate`, {
+    NodePrototypeVersion: 1,
+    NodeType: "EQuestNodeType::OnNPCCreateEvent",
+    Launchers: getLaunchers([start]),
+    EventType: "EQuestEventType::OnModelCreate",
+    TrackBeforeActive: false,
+    TargetQuestGuid: guid,
+  });
+  const check = once(`${prefix}_If_${key}CreatedOnce`, {
+    NodePrototypeVersion: 1,
+    NodeType: "EQuestNodeType::If",
+    Launchers: getLaunchers([start]),
+    Conditions: isCreated(guid),
+  });
+  const spawnOnce = once(`${prefix}_SpawnOnce_${key}`, {
+    NodePrototypeVersion: 1,
+    NodeType: "EQuestNodeType::Spawn",
+    Launchers: getLaunchers([{ SID: check.SID, Name: "False" }]),
+    TargetQuestGuid: guid,
+    IgnoreDamageType: "EIgnoreDamageType::Invulnerable",
+    SpawnHidden: false,
+    SpawnNodeExcludeType: "ESpawnNodeExcludeType::SeamlessDespawn",
+  });
+  const settle = technical(node, `${prefix}_Settle`, [start], 5);
+  // Home check on every load: more than STRAY_LIMIT from his spot (the Depot guide stayed in a tunnel after an
+  // emission and his stay goal never walked him back, e2e 2026-11-29) teleports him there, as vanilla
+  // TeleportCharacter nodes do; the stay goal then seats him.
+  const far = node(`${prefix}_If_FarFromSpot`, {
+    NodePrototypeVersion: 1,
+    NodeType: "EQuestNodeType::If",
+    Launchers: getLaunchers([settle.SID]),
+    Conditions: new Struct({
+      0: new Struct({
+        0: new Struct({
+          ConditionType: "EQuestConditionType::DistanceToPoint",
+          ConditionComparance: "EConditionComparance::Greater",
+          TargetCharacter: guid,
+          NumericValue: STRAY_LIMIT,
+          TargetPoint: new Struct({ X: home.pos.x, Y: home.pos.y, Z: home.pos.z }),
+          RequiredSquadMembers: "ERequiredSquadMembers::AllMembers",
+        }),
+      }),
+    }),
+  });
+  const goHome = node(`${prefix}_ReturnToSpot`, {
+    NodePrototypeVersion: 1,
+    NodeType: "EQuestNodeType::TeleportCharacter",
+    Launchers: getLaunchers([{ SID: far.SID, Name: "True" }]),
+    TargetQuestGuid: guid,
+    TeleportLocationAndRotation: new Struct({ X: home.pos.x, Y: home.pos.y, Z: home.pos.z + 100, Pitch: 0, Yaw: home.yaw, Roll: 0 }),
+    TeleportType: "EGSCTeleportType::None",
+  });
+  const goalLaunchers = [created.SID, settle.SID];
+  return {
+    goalLaunchers,
+    nodes: [
+      created,
+      check,
+      spawnOnce,
+      ...ensure(node, prefix, key, unused, guid, true),
+      settle,
+      far,
+      goHome,
+      stayAt(node, `${prefix}_Stay`, [...goalLaunchers, goHome.SID], guid, spot, true),
+    ],
+  };
+}
 
 /**
  * Switch lairs off with their units despawned, as vanilla EQ35_P does to the Flea Market. `spawners` maps a node
@@ -117,8 +213,27 @@ export const HUB_TRAVEL_TOPICS = {
 };
 export type TravelTopic = (typeof HUB_TRAVEL_TOPICS)[keyof typeof HUB_TRAVEL_TOPICS];
 
+/** The same hub guides' other standing topics, as their hub quests set them on every model creation. */
+export const HUB_GUIDE_TOPICS = {
+  chervonets: [
+    { topic: "Hello", chain: "Sultansk_Hub_cervonec_0_HelloTopic", phrases: ["_HelloTopicGoodRep_32530", "_HelloTopic_32529", "_HelloTopicBadRep_32531"] },
+    { topic: "Bye", chain: "Sultansk_Hub_cervonec_0_ByeTopic", phrases: ["_bye_32532", "_ByeTopicGoodRep_63057", "_ByeTopicBadRep_63058"] },
+    { topic: "Busy", chain: "Sultansk_Hub_cervonec_0_BusyTopic", phrases: ["_1_63064"] },
+  ],
+  // Volk has no hello topic.
+  volk: [
+    { topic: "Bye", chain: "RookieVillage_Hub_volk_1_ByeTopic", phrases: ["_ByeTopicGoodRep_62340", "_ByeTopic_62339", "_ByeTopicBadRep_62341"] },
+    { topic: "Busy", chain: "RookieVillage_Hub_volk_1_BusyTopic", phrases: ["_BusyTopic_62345"] },
+  ],
+};
+export type HubTopic = { topic: string; chain: string; phrases: string[] };
+
 /** Shaped like vanilla Skadovsk_Hub's SetDialog of Chervonets' travel topic: hub topic `t`, spoken by `guid`. */
-export function travelTopic(node: NodeFactory, SID: string, launchers: Launch, t: TravelTopic, guid: string) {
+export const travelTopic = (node: NodeFactory, SID: string, launchers: Launch, t: TravelTopic, guid: string) =>
+  hubTopic(node, SID, launchers, { topic: "Travel", ...t }, guid);
+
+/** A hub guide's standing topic (Hello, Bye, Busy, Travel), shaped like vanilla Skadovsk_Hub's SetDialog nodes. */
+export function hubTopic(node: NodeFactory, SID: string, launchers: Launch, t: HubTopic, guid: string) {
   const LastPhrases = new Struct();
   t.phrases.forEach((p, i) => LastPhrases.addNode(new Struct({ FinishNode: false, LastPhraseSID: t.chain + p }), String(i)));
   return node(SID, {
@@ -135,7 +250,7 @@ export function travelTopic(node: NodeFactory, SID: string, launchers: Launch, t
     StartForcedDialog: false,
     WaitAllDialogEndingsToFinish: false,
     IsComment: false,
-    OverrideDialogTopic: "EOverrideDialogTopic::Travel",
+    OverrideDialogTopic: `EOverrideDialogTopic::${t.topic}`,
     CanExitAnytime: false,
     ContinueThroughRadio: false,
     CallPlayer: false,
