@@ -28,4 +28,4 @@ All mods use bPatch. For a list of modified files see corresponding mod readme.m
 ## License
 
 Free for non-commercial use. For commercial use, please contact GSC - authors of this game - for a licence.
-Copying or modifying the code should keep the author mentioned in the comments (https://github.com/sdwvit).
+Mention needed if work is used: credit the author (https://github.com/sdwvit).
