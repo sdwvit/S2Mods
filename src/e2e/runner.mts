@@ -313,8 +313,15 @@ const game = {
     await cmd("XCallQuickLoad");
     trace("quickReload: quickload sent");
     await sleep(5_000);
+    await game.waitForHud("the HUD after quickload", timeout);
+  },
+  /**
+   * Waits for the world's HUD with no loading screen, pressing Space through "press any key". A fast-travel trip
+   * moves the player at once while its loading screen still shows (e2e 2026-12-03): wait here before looking.
+   */
+  async waitForHud(what = "the HUD", timeout = 3 * 60_000) {
     await waitFor(
-      "the HUD after quickload",
+      what,
       async () => {
         const m = await bridge("/menu");
         if ((m.gameViews ?? []).includes("W_GameHUD_C") && !m.loading) return true;
@@ -355,7 +362,11 @@ const game = {
     if (newGameDone) return enterPlay();
     // --reuse-game (E2E_REUSE_GAME=1): already in play, keep this world for a quick rerun (user, 2026-11-29). Skips the
     // restart below and the new game; the world has been played in, so it's less clean than a fresh run.
-    if (process.env.E2E_REUSE_GAME && ((await bridge("/menu").catch(() => ({}))).gameViews ?? []).includes("W_GameHUD_C")) {
+    // A world mid fast-travel or behind a dialog hides the HUD for a while: it never quits a game here, it waits for the
+    // HUD (a run stopped mid-travel then rerun with --reuse-game quit the game, 2026-12-03), and fails if none comes.
+    if (process.env.E2E_REUSE_GAME) {
+      await closeDialog();
+      await waitFor("the HUD of the loaded world (--reuse-game never quits the game)", async () => ((await bridge("/menu").catch(() => ({}))).gameViews ?? []).includes("W_GameHUD_C"), 90_000, 2_000);
       trace("newGame: --reuse-game, keeping the loaded world");
       await enterPlay();
       newGameDone = true;

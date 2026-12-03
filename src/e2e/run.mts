@@ -1,10 +1,11 @@
 /**
  * In-game e2e runner. Usage:
- *   pnpm e2e [specs | mod names | dirs ...] [--grep <regex>] [--no-restart] [--no-godmode] [--keep-save] [--reuse-game] [--list] [--bail] [--timeout <s>]
+ *   pnpm e2e [specs | mod names | dirs ...] [--grep <regex>] [--no-restart] [--no-godmode] [--keep-save] [--reuse-game] [--no-retry] [--list] [--bail] [--timeout <s>]
  * No targets = every Mods/<Mod>/e2e/*.e2e.mts. A mod name (MutantLootReputation) = that mod's specs.
  * Env still works: E2E_GREP=<regex>, E2E_NO_RESTART=1, E2E_NO_GODMODE=1 (by default the runner turns on
  * `XSetFactionGodMode Player 1` once in play), E2E_KEEP_SAVE=1 (specs that start a fresh game in slot 3 load the
- * last save instead), E2E_REUSE_GAME=1 (--reuse-game: already in play, keep the loaded world, no restart or new game).
+ * last save instead), E2E_REUSE_GAME=1 (--reuse-game: already in play, keep the loaded world, no restart or new game), E2E_NO_RETRY=1
+ * (--no-retry: a failed test or setup is reported as is, with no fresh game or game restart to retry it).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -34,6 +35,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === "--no-godmode") process.env.E2E_NO_GODMODE = "1";
   else if (a === "--keep-save") process.env.E2E_KEEP_SAVE = "1";
   else if (a === "--reuse-game") process.env.E2E_REUSE_GAME = "1";
+  else if (a === "--no-retry") process.env.E2E_NO_RETRY = "1";
   else if (a === "--list") list = true;
   else if (a === "--bail") bail = true;
   else if (a === "--timeout") testTimeoutS = Number(val());
@@ -44,7 +46,7 @@ for (let i = 0; i < argv.length; i++) {
 
 function usage(err?: string): never {
   if (err) console.error(err);
-  console.error("usage: pnpm e2e [specs | mod names | dirs ...] [--grep <regex>] [--no-restart] [--no-godmode] [--keep-save] [--reuse-game] [--list] [--bail] [--timeout <s>]");
+  console.error("usage: pnpm e2e [specs | mod names | dirs ...] [--grep <regex>] [--no-restart] [--no-godmode] [--keep-save] [--reuse-game] [--no-retry] [--list] [--bail] [--timeout <s>]");
   process.exit(2);
 }
 
@@ -176,7 +178,8 @@ for (const s of active) {
   // Steam waiting on its launch dialog needs a person; retries only queue more launches behind it.
   const needsPerson = (e: unknown) => /Steam is waiting for a click/.test(String((e as Error)?.message ?? e));
   if (hookErr && needsPerson(hookErr)) stop = true;
-  for (let tries = 1; hookErr && !list && !stop && tries <= 2; tries++) {
+  const noRetry = !!process.env.E2E_NO_RETRY;
+  for (let tries = 1; hookErr && !list && !stop && !noRetry && tries <= 2; tries++) {
     const why = await brokenReason();
     const restart = !!why || tries === 2;
     console.log(`  retrying beforeAll (${tries}/2)${restart ? ` after a game restart${why ? ` (${why})` : ""}` : ""}`);
@@ -207,7 +210,7 @@ for (const s of active) {
       } catch (e) {
         // Critical failure (a step failed after its retries): run the whole test again from a fresh game, from the
         // main menu first, then after a full graceful game restart. A broken game or bridge goes straight to that.
-        if (e instanceof SkipError) throw e;
+        if (e instanceof SkipError || noRetry) throw e;
         let last: unknown = e;
         for (let tries = 1; tries <= 2; tries++) {
           const why = await brokenReason();

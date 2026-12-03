@@ -43,6 +43,8 @@ const DEPOT = loc(`${FIRST_MOD}_depot`, "loc_02_depot", 356347, 475648, FLOOR, -
  * standing spot nearest its map marker. Z is that point's floor.
  */
 const FLEA_MARKET = loc(`${FIRST_MOD}_flea_market`, "loc_02_flea_market", 382898, 455975, 905); // CA_stand by the market guide (market floor, not the ground below)
+/** For e2e/vanillaGuideTravel.e2e.mts: where the vanilla guides' new routes land the player. */
+export const E2E_ARRIVALS = { depot: DEPOT.pos, fleaMarket: FLEA_MARKET.pos };
 const NEW_LOCATIONS: Location[] = [
   DEPOT,
   FLEA_MARKET,
