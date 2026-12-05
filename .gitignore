@@ -40,3 +40,7 @@ Mods/WolfArmorFetch/raw/Stalker2/Content/Animations/
 Mods/WolfArmorFetch/wwise/GeneratedSoundBanks/
 /.nexusmods-browser/
 __pycache__/
+
+.zonekit-browser/
+.console-requests-*.json
+.console-requests-*
